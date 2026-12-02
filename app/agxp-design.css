@@ -9909,3 +9909,29 @@ html.light .panel.pp .pp-side-btn{ background:none; }
   .pp-side-btn:last-child{ border-bottom:0; }
   .pp-side-t small{ display:block; }
 }
+
+/* =============================================================================
+   The Prompt Pad field is BLACK (Tudor, 2026-12-02; meeting 27.11.: "die
+   schwarze Box"), in both themes: white words on black, Run white.
+   ============================================================================= */
+.pp-paper{
+  --ink:#F5F5F6; --ink-mute:#8C8F97;
+  background:#0A0A0B; color:var(--ink);
+  border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 24px 48px -30px rgba(0,0,0,.8);
+}
+html.light .pp-paper{ border-color:#0A0A0B; box-shadow:0 20px 44px -26px rgba(16,24,40,.45); }
+.pp-paper:focus-within{ border-color:rgba(255,255,255,.22); box-shadow:0 0 0 4px color-mix(in srgb, var(--foreground) 10%, transparent), 0 24px 48px -30px rgba(0,0,0,.8); }
+html.light .pp-paper:focus-within{ box-shadow:0 0 0 4px rgba(10,10,11,.10), 0 20px 44px -26px rgba(16,24,40,.45); }
+.pp-area{ color:var(--ink); caret-color:var(--ink); }
+.pp-area::selection{ background:rgba(255,255,255,.22); }
+.pp-paper-foot{ border-top:1px solid rgba(255,255,255,.06); }
+.pp-run{ color:#0A0A0B; background:#F5F5F6; }
+.pp-run .spinner{ border-color:rgba(10,10,11,.25); border-top-color:#0A0A0B; }
+.pp-run:disabled{ color:var(--ink-mute); background:rgba(255,255,255,.07); }
+.pp-run:focus-visible{ outline:2px solid #F5F5F6; }
+@media (hover:hover) and (pointer:fine){ .pp-run:hover:not(:disabled){ background:#FFFFFF; } }
+/* Light theme: the panel goes back to white — a black field needs no grey around it. */
+html.light .panel.pp{ background:#fff; }
+/* The example prompts in the Prompt Library look like the field they go into. */
+.cp-ex-q{ color:#F5F5F6; background:#0A0A0B; border-color:rgba(255,255,255,.06); }
