@@ -9935,3 +9935,22 @@ html.light .pp-paper:focus-within{ box-shadow:0 0 0 4px rgba(10,10,11,.10), 0 20
 html.light .panel.pp{ background:#fff; }
 /* The example prompts in the Prompt Library look like the field they go into. */
 .cp-ex-q{ color:#F5F5F6; background:#0A0A0B; border-color:rgba(255,255,255,.06); }
+
+/* The field follows the theme (Tudor, 2026-12-02): black on the dark theme,
+   white on the light one — text and Run turned round to match. */
+html.light .pp-paper{
+  --ink:#16171A; --ink-mute:#8A8F98;
+  background:#FFFFFF; color:var(--ink); border-color:rgba(0,0,0,.12);
+  box-shadow:0 18px 40px -26px rgba(16,24,40,.30);
+}
+html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.28); box-shadow:0 0 0 4px rgba(22,23,26,.07), 0 18px 40px -26px rgba(16,24,40,.30); }
+html.light .pp-area::selection{ background:rgba(22,23,26,.14); }
+html.light .pp-paper-foot{ border-top-color:rgba(0,0,0,.06); }
+html.light .pp-run{ color:#fff; background:#16171A; }
+html.light .pp-run .spinner{ border-color:rgba(255,255,255,.3); border-top-color:#fff; }
+html.light .pp-run:disabled{ color:var(--ink-mute); background:rgba(22,23,26,.06); }
+html.light .pp-run:focus-visible{ outline-color:#16171A; }
+@media (hover:hover) and (pointer:fine){ html.light .pp-run:hover:not(:disabled){ background:#000; } }
+/* A white field needs a shade around it to stand out. */
+html.light .panel.pp{ background:#F5F6F8; }
+html.light .cp-ex-q{ color:#16171A; background:#fff; border-color:rgba(0,0,0,.08); }
