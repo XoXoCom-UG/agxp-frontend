@@ -162,6 +162,8 @@ export const DE: Record<string, string> = {
   "Prompt Library": "Prompt-Bibliothek",
   "Run (Ctrl + Enter)": "Ausführen (Strg + Enter)",
   "Running…": "Läuft…",
+  "next line": "nächste Zeile",
+  "run": "ausführen",
   "Run": "Ausführen",
   "Your prompt": "Dein Prompt",
   "Describe your project": "Beschreib dein Projekt",

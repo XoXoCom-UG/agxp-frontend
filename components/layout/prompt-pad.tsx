@@ -171,10 +171,9 @@ export function StartWorkspace({ agents, onActivate, onDraft, leftShare = 1 }: {
                     if (at !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(at, at); }
                   }
                 }} />
-              {text.length > MAX * 0.8 && <span className="pp-count" aria-live="polite">{text.length.toLocaleString()} / {MAX.toLocaleString()}</span>}
-            </div>
-
-            <div className="pp-actions">
+              {/* One bar inside the field: the three helps on the left, Run on the right —
+                  everything you can do with what you wrote, in one place. */}
+              <div className="pp-bar">
               <div className="pp-tools" role="group" aria-label={tr("Help with your prompt")}>
                 <button type="button" className="pp-tool" aria-pressed={side === "methods" && page === "library"}
                   onClick={() => openPage("library")}>
@@ -194,7 +193,13 @@ export function StartWorkspace({ agents, onActivate, onDraft, leftShare = 1 }: {
                 title={tr("Run (Ctrl + Enter)")}>
                 {busy ? <><span className="spinner" aria-hidden="true" />{tr("Running…")}</> : <>{tr("Run")}<IconArrow size={15} /></>}
               </button>
+              </div>
             </div>
+            <p className="pp-keys">
+              {text.length > MAX * 0.8
+                ? <span className="pp-count">{text.length.toLocaleString()} / {MAX.toLocaleString()}</span>
+                : <><kbd>Tab</kbd> {tr("next line")} <span className="pp-keys-dot">·</span> <kbd>Ctrl</kbd> <kbd>Enter</kbd> {tr("run")}</>}
+            </p>
 
             {error && (
               <div className="inline-error pp-error" role="alert">
@@ -279,6 +284,16 @@ function Guide({ phase, hasText, plan }: { phase: Phase; hasText: boolean; plan:
           </li>
         ))}
       </ol>
+      {/* Where the methods will be: the Cockpit's own list, empty, so the first
+          look already shows what this side is for. It breathes while they are written. */}
+      <div className="cp-preview" aria-hidden="true" data-live={phase !== "write" || undefined}>
+        <span className="cp-preview-t">{tr("Consulting Methods")}</span>
+        {[68, 52, 74, 44, 60].map((w, i) => (
+          <span key={i} className="cp-ghost" style={{ "--w": `${w}%`, "--i": i } as React.CSSProperties}>
+            <span className="cp-ghost-dot" /><span className="cp-ghost-l" />
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
