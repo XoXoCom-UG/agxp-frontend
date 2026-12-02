@@ -180,6 +180,10 @@ export const DE: Record<string, string> = {
   // The start screen on the Mural of 19.11. and the sketch of 27.11.
   "New project": "Neues Projekt",
   "Activate Assistant to support you": "Assistent aktivieren, der dich unterstützt",
+  "A few sentences are enough. Your consultant and its methods are chosen from them.": "Ein paar Sätze reichen. Daraus werden dein Consultant und seine Methoden gewählt.",
+  "Lists to fill in": "Listen zum Ausfüllen",
+  "What each one does": "Was jede bewirkt",
+  "Questions answered": "Fragen beantwortet",
   "Edit your prompt": "Prompt bearbeiten",
   "We recommend this consultant. It is the best fit for your project.": "Wir empfehlen diesen Consultant. Er passt am besten zu deinem Projekt.",
   "We recommend a new consultant with a different toolset for this project.": "Für dieses Projekt empfehlen wir einen neuen Consultant mit anderem Werkzeugkasten.",

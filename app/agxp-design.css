@@ -9740,6 +9740,31 @@ html.light .cp-nav-btn[aria-pressed="true"]{ background:#fff; box-shadow:0 1px 2
 @media (hover:hover) and (pointer:fine){ .cp-ask:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); } }
 .seam.is-static{ cursor:default; }
 
+/* Polish (2026-12-02): a line under the question, a line under each button,
+   and the Cockpit's empty list of methods before the first prompt. */
+.pp-intro{ display:flex; flex-direction:column; gap:6px; }
+.pp-hint{ margin:0; max-width:56ch; font-size:var(--text-sm); line-height:1.5; color:var(--muted-foreground); text-wrap:pretty; }
+.pp-side-t{ display:flex; flex-direction:column; gap:3px; }
+.pp-side-t b{ font-size:var(--text-sm); font-weight:600; line-height:1.3; color:var(--foreground); }
+.pp-side-t small{ font-size:var(--text-xs); font-weight:400; line-height:1.35; color:var(--muted-foreground); }
+@container (max-width:460px){ .pp-side-t small{ display:none; } }
+
+.cp-ghost{
+  width:min(360px, 100%); margin-top:var(--sp-5); padding:var(--sp-4) var(--sp-5) var(--sp-5);
+  display:flex; flex-direction:column; gap:14px; text-align:left;
+  border:1px dashed color-mix(in srgb, var(--foreground) 16%, transparent); border-radius:16px;
+}
+.cp-ghost-head{ display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; border-bottom:1px solid color-mix(in srgb, var(--foreground) 8%, transparent); }
+.cp-ghost-head span{ font-size:var(--text-2xs); font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted-foreground); }
+.cp-ghost-head i{ width:42px; height:14px; border-radius:999px; background:color-mix(in srgb, var(--foreground) 8%, transparent); }
+.cp-ghost-row{ display:flex; align-items:flex-start; gap:12px; }
+.cp-ghost-dot{ flex:none; width:16px; height:16px; border-radius:50%; border:1.5px dashed color-mix(in srgb, var(--foreground) 24%, transparent); }
+.cp-ghost-l{ flex:1; display:flex; flex-direction:column; gap:6px; padding-top:2px; }
+.cp-ghost-l i{ display:block; height:8px; width:var(--w); border-radius:4px; background:color-mix(in srgb, var(--foreground) 11%, transparent); animation:cpBreath 2.8s var(--ease-in-out, ease-in-out) infinite; animation-delay:calc(var(--i) * 200ms); }
+.cp-ghost-l i + i{ height:6px; width:calc(var(--w) * .65); background:color-mix(in srgb, var(--foreground) 6%, transparent); }
+@media (max-height:740px){ .cp-ghost{ display:none; } }
+@media (prefers-reduced-motion:reduce){ .cp-ghost-l i{ animation:none; } }
+
 /* Motion: the screen comes in once, quietly; lists arrive one line after the other. */
 .start-ws > .slot{ animation:swIn 480ms var(--ease-out) both; }
 .start-ws > .slot[data-role="coach"]{ animation-delay:80ms; }
@@ -9823,3 +9848,7 @@ html.light .agx-board-grid .agx-card{ background:#F6F7F9; }
 .mp-step-d.is-wait{ height:10px; width:72%; margin-top:6px; border-radius:5px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
 @keyframes mpDraftWait{ from{ opacity:.45; } to{ opacity:1; } }
 @media (prefers-reduced-motion:reduce){ .mp-step-d.is-wait{ animation:none; } }
+
+/* Light theme: the Prompt Pad's panel a shade off-white, so the white sheet stands out from it. */
+html.light .panel.pp{ background:#F5F6F8; }
+html.light .panel.pp .pp-side-btn{ background:#fff; }

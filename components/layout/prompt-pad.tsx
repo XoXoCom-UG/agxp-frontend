@@ -211,7 +211,10 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
 
           {left === "pad" ? (
             <div className="pp-col">
-              <label htmlFor="pp-area" className="pp-ask">{tr("Where do you need advice?")}</label>
+              <div className="pp-intro">
+                <label htmlFor="pp-area" className="pp-ask">{tr("Where do you need advice?")}</label>
+                <p className="pp-hint">{tr("A few sentences are enough. Your consultant and its methods are chosen from them.")}</p>
+              </div>
               <div className="pp-work">
                 <div className="pp-paper" data-busy={phase === "choosing" || undefined}>
                   <textarea id="pp-area" ref={areaRef} className="pp-area" value={text} maxLength={MAX}
@@ -251,17 +254,17 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
                   <button type="button" className="pp-side-btn" aria-pressed={view === "methods" && page === "library"}
                     onClick={() => openPage("library")}>
                     <span className="pp-side-ic" aria-hidden="true"><IconList size={17} /></span>
-                    <span>{tr("Prompt Library")}</span>
+                    <span className="pp-side-t"><b>{tr("Prompt Library")}</b><small>{tr("Lists to fill in")}</small></span>
                   </button>
                   <button type="button" className="pp-side-btn" aria-pressed={view === "methods" && page === "glossary"}
                     onClick={() => openPage("glossary")}>
                     <span className="pp-side-ic" aria-hidden="true"><IconSearch size={17} /></span>
-                    <span>{tr("Consulting Methods")}</span>
+                    <span className="pp-side-t"><b>{tr("Consulting Methods")}</b><small>{tr("What each one does")}</small></span>
                   </button>
                   <button type="button" className="pp-side-btn" aria-pressed={view === "assistant"}
                     onClick={openAssistant}>
                     <span className="pp-side-ic" aria-hidden="true"><IconUsers size={17} /></span>
-                    <span>{tr("Activate Assistant to support you")}</span>
+                    <span className="pp-side-t"><b>{tr("Activate Assistant to support you")}</b><small>{tr("Questions answered")}</small></span>
                   </button>
                 </div>
               </div>
@@ -484,7 +487,10 @@ function Waiting({ prompt }: { prompt: string }) {
           </p>
         </div>
       ) : (
-        <p className="cp-wait-s">{tr("Write on the left what you want to achieve, or take a list from the Prompt Library.")}</p>
+        <>
+          <p className="cp-wait-s">{tr("Write on the left what you want to achieve, or take a list from the Prompt Library.")}</p>
+          <GhostMethods />
+        </>
       )}
     </div>
   );
@@ -651,6 +657,21 @@ function AssistantHelp() {
           <button key={i} type="button" className="cp-ask" onClick={() => setAsked(a => [...a, i])}>{f.q}</button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** The Cockpit before the first prompt: its list of methods, still empty, so the first look shows what this side is for (Mural: "Methods sind direkt im Cockpit sichtbar"). */
+function GhostMethods() {
+  const tr = useT();
+  return (
+    <div className="cp-ghost" aria-hidden="true">
+      <div className="cp-ghost-head"><span>{tr("Consulting Methods")}</span><i /></div>
+      {[62, 46, 70, 40, 54].map((w, n) => (
+        <div key={n} className="cp-ghost-row" style={{ "--w": w + "%", "--i": n } as React.CSSProperties}>
+          <span className="cp-ghost-dot" /><span className="cp-ghost-l"><i /><i /></span>
+        </div>
+      ))}
     </div>
   );
 }
