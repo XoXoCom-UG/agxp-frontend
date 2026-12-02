@@ -1,56 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROMPT_TEMPLATES, fillText, nextBlank, partsOf, slotsOf } from "./prompt-templates.ts";
+import { PROMPT_TEMPLATES, templateText, caretFor, nextField, firstEmptyField, cleanPrompt } from "./prompt-templates.ts";
 import { DE } from "./i18n.ts";
 
-const first = PROMPT_TEMPLATES[0];
+const general = PROMPT_TEMPLATES.find(t => t.id === "general")!;
 
-test("a template writes its sentences with every blank named in square brackets", () => {
-  assert.equal(fillText(first),
-    "My role is [your role] and I want to implement [what you want to implement]. " +
-    "It should help us [your goal]. " +
-    "The people involved are [who is involved], and it has to be done by [the deadline].");
+test("a template writes a list: its title, then one empty line per item", () => {
+  assert.equal(templateText(general),
+    "General project\n- Project summary: \n- Industry: \n- Project size: \n- Project goal: \n- Timeline: ");
 });
 
-test("the sentences and the blank names go through the translator", () => {
-  const out = fillText(PROMPT_TEMPLATES[5], s => `<${s}>`);
-  assert.equal(out, "<I am {role}. My problem is {problem}, and I do not know where to start.>"
-    .replace("{role}", "[<your role>]").replace("{problem}", "[<your problem>]"));
-});
-
-test("a German screen writes German, blanks included", () => {
+test("a German screen writes a German list", () => {
   const say = (s: string) => DE[s] ?? s;
-  assert.equal(fillText(PROMPT_TEMPLATES[5], say),
-    "Ich bin [deine Rolle]. Mein Problem ist [dein Problem], und ich weiß nicht, wo ich anfangen soll.");
+  assert.ok(templateText(general, say).startsWith("Allgemeines Projekt\n- Projektzusammenfassung: "));
 });
 
-test("nextBlank finds the blanks one after the other and says when none is left", () => {
-  const t = "I am [your role]. My problem is [your problem].";
-  assert.deepEqual(nextBlank(t, 0), [5, 16]);
-  assert.deepEqual(nextBlank(t, 16), [32, 46]);
-  assert.equal(nextBlank(t, 46), null);
-  assert.equal(nextBlank("nothing to fill in", 0), null);
+test("a click on a line's label lands where the answer goes", () => {
+  const t = "Title\n- Industry: \n- Goal: more sales";
+  const industry = t.indexOf("- Industry");
+  assert.equal(caretFor(t, industry), industry + "- Industry: ".length);
+  assert.equal(caretFor(t, industry + 4), industry + "- Industry: ".length);
+  // Inside a written answer, or on a line that is not a list item, the caret stays.
+  assert.equal(caretFor(t, t.length - 2), t.length - 2);
+  assert.equal(caretFor(t, 2), 2);
 });
 
-test("a sentence is cut into text and blanks", () => {
-  assert.deepEqual(partsOf("My role is {role} and I want {what}."),
-    [{ text: "My role is " }, { slot: "role" }, { text: " and I want " }, { slot: "what" }, { text: "." }]);
-  assert.deepEqual(slotsOf("{a} and {b}"), ["a", "b"]);
+test("Tab walks to the next empty line, then to the next line, then stops", () => {
+  const t = "Title\n- A: x\n- B: \n- C: y";
+  const endB = t.indexOf("- B: ") + "- B: ".length;
+  assert.equal(nextField(t, 0), endB);
+  assert.equal(nextField(t, endB), t.length);
+  assert.equal(nextField(t, t.length), null);
+  assert.equal(firstEmptyField(t), endB);
+  assert.equal(firstEmptyField("- A: done"), null);
 });
 
-test("every blank has a name, and every word has its German with the same blanks", () => {
+test("what reaches the consultant leaves out the lines nobody filled in", () => {
+  assert.equal(cleanPrompt("General project\n- Industry: Retail\n- Project size: \n- Project goal: Cut costs"),
+    "General project\n- Industry: Retail\n- Project goal: Cut costs");
+  // A template with nothing filled in is nothing at all.
+  assert.equal(cleanPrompt(templateText(general)), "");
+  // What the person wrote themselves always stays.
+  assert.equal(cleanPrompt("We are a bakery.\n\nGeneral project\n- Industry: \n- Timeline: "), "We are a bakery.");
+  assert.equal(cleanPrompt("Just a sentence."), "Just a sentence.");
+});
+
+test("every template has its German, title, line and items", () => {
   assert.equal(new Set(PROMPT_TEMPLATES.map(t => t.id)).size, PROMPT_TEMPLATES.length);
   const missing: string[] = [];
   for (const t of PROMPT_TEMPLATES) {
-    const used = new Set(t.sentences.flatMap(slotsOf));
-    assert.deepEqual([...used].sort(), Object.keys(t.hints).sort(), t.id);
-    if (!(t.title in DE)) missing.push(t.title);
-    for (const s of t.sentences) {
-      const de = DE[s];
-      if (!de) { missing.push(s); continue; }
-      assert.deepEqual(slotsOf(de).sort(), slotsOf(s).sort(), `German keeps every blank: ${s}`);
-    }
-    for (const h of Object.values(t.hints)) if (!(h in DE)) missing.push(h);
+    for (const s of [t.title, t.blurb, ...t.items]) if (!(s in DE)) missing.push(s);
+    // A colon in a label would end it early in the field.
+    for (const s of t.items) assert.ok(!s.includes(":") && !(DE[s] ?? "").includes(":"), s);
   }
   assert.deepEqual(missing, []);
 });

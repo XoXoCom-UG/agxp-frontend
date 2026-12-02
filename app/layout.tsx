@@ -38,12 +38,12 @@ export const metadata: Metadata = {
     template: "%s · AgentiX",
   },
   description:
-    "Pair an AI consultant with an AI coach and talk to both about your transformation project. They ask the questions and produce the documents.",
+    "Your personal AI consultant. Describe your project once and get tailored consulting methods, drafted at once and sharpened with you.",
   applicationName: "AgentiX Projects",
   robots: { index: false, follow: false }, // private app — keep out of search engines
   openGraph: {
     title: "AgentiX Projects · Train your AI project agents",
-    description: "An AI consultant and an AI coach, working your project through with you.",
+    description: "Your personal AI consultant, with tailored consulting methods for your project.",
     type: "website",
   },
 };

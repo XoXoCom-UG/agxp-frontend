@@ -48,8 +48,8 @@ export function Landing() {
       <main className="lp-main" id="main-content">
         <AgentHero
           kicker="AgentiX Projects"
-          title={<h1 className="home-title">{t("Two agents.")}<br /><span>{t("One project.")}</span></h1>}
-          lede={t("Bring an idea. A consultant works it out with you, step by step.")}
+          title={<h1 className="home-title">{t("Your AI consultant.")}<br /><span>{t("Tailored methods.")}</span></h1>}
+          lede={t("Say what your project needs. Your consultant drafts every consulting method for it at once.")}
         >
           <Link className="home-start" href="/login">{t("Enter with your beta key")} <IconArrow size={16} /></Link>
         </AgentHero>
@@ -64,16 +64,16 @@ export function Landing() {
               <span className="lp-ic consultant" aria-hidden="true"><IconChart size={15} /></span>
               <span className="lp-eyebrow">{t("Consultant")}</span>
             </div>
-            <h2>Transformation Concept</h2>
-            <p>{t("Where you are, what it costs, where you are going, as charts.")}</p>
+            <h2>{t("Consulting methods")}</h2>
+            <p>{t("Drafted for your project from your first prompt, as charts and short lists.")}</p>
           </article>
           <article>
             <div className="lp-card-top">
               <span className="lp-ic coach" aria-hidden="true"><IconUsers size={15} /></span>
-              <span className="lp-eyebrow">{t("Coach")}</span>
+              <span className="lp-eyebrow">{t("Assistant")}</span>
             </div>
-            <h2>Change Plan</h2>
-            <p>{t("Who is affected, what they fear, and how the rollout lands.")}</p>
+            <h2>{t("Help when you are stuck")}</h2>
+            <p>{t("Ask how to go on, at any point.")}</p>
           </article>
         </section>
 

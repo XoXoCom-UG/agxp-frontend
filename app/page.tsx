@@ -16,8 +16,8 @@ import { Landing } from "@/components/layout/landing";
 export const metadata: Metadata = {
   title: "AgentiX Projects",
   description:
-    "Two AI agents work one transformation with you: a Consultant who writes the "
-    + "Transformation Concept, and a Coach who writes the Change Plan.",
+    "Your personal AI consultant: say what your project needs, and it drafts "
+    + "tailored consulting methods for it at once.",
   alternates: { canonical: "/" },
 };
 

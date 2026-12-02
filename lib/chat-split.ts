@@ -23,13 +23,14 @@ const LOCK_KEY = "agxp.chat-split-locked";
 export const MIN_SHARE = 1;
 /** Above this the narrow panel can no longer show a full line of text. */
 export const MAX_SHARE = 3.4;
-export const DEFAULT_SHARE = 2.3;
+/** Meeting 2026-11-27: the Cockpit beside the chat is bigger — it is where the methods are. */
+export const DEFAULT_SHARE = 1.5;
 
 export interface SplitPreset { id: string; label: string; hint: string; share: number }
 
 export const SPLIT_PRESETS: SplitPreset[] = [
   { id: "even", label: "Equal", hint: "Both conversations the same width", share: 1 },
-  { id: "lead", label: "One leads", hint: "The active one takes about two thirds", share: 2.3 },
+  { id: "lead", label: "One leads", hint: "The active one takes about three fifths", share: 1.5 },
   { id: "focus", label: "Focused", hint: "The other one stays as a narrow column", share: 3.2 },
 ];
 

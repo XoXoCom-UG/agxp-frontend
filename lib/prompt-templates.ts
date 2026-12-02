@@ -1,156 +1,154 @@
 /**
- * The Prompt Pad's templates (meeting 2026-11-20, "Verzeichnis von Schablonen").
+ * The Prompt Library (meeting 2026-11-27, Patryk: "Liste ist besser als Text").
  *
- * A template is a few sentences with blanks in them, the way a person would
- * begin a first message: "My role is [your role] and I want to implement […]".
- * Choosing one writes it into the chat box with the blanks in square brackets,
- * and the person types over them; what the consultant receives is plain sentences
- * with the project's people, goal and deadline up front instead of asked for
- * one by one across the interview, which is where the tokens went (Patryk: more
- * information at the start, lower cost per project).
+ * A template is a short list of what the consultant needs to know about a kind
+ * of project — "Industry:", "Project goal:", "Desired business value:" — that
+ * is written into the start field as a list. The person clicks a line and types
+ * after the colon; Tab walks to the next line. What the consultant receives is
+ * the filled lines only: the project's size, goal and people up front instead
+ * of asked for one by one across the interview, which is where the tokens went
+ * (Patryk, 2026-11-20 and 2026-11-27: more information at the start, so the
+ * methods can be drafted at once and the right consultant chosen).
  *
- * Sentences and hints are English here and go through the app's translator at
- * the point of use, so a German screen composes a German message — the reply
- * language follows what the person sent (lib/reply-language.ts), and English
- * sentences would drag a German project into English. A blank is `{id}`; a
- * translation may move it, but must keep every one.
+ * Titles and labels are English here and go through the app's translator at
+ * the point of use, so a German screen writes a German list — the reply
+ * language follows what the person sent (lib/reply-language.ts).
  */
 
 export interface PromptTemplate {
   id: string;
-  /** A few words: what the template is for, shown on its card. */
+  /** A few words: what kind of project this is. The list's first line. */
   title: string;
-  /** Sentences in order; each holds one or more `{blank}` slots. */
-  sentences: string[];
-  /** What each blank is called, shown in the square brackets. */
-  hints: Record<string, string>;
+  /** One line on the card: when to take this one. */
+  blurb: string;
+  /** What to fill in, in order. Each becomes a line "- Label: ". */
+  items: string[];
 }
 
 export const PROMPT_TEMPLATES: PromptTemplate[] = [
   {
+    id: "general",
+    title: "General project",
+    blurb: "Any project, described in five lines.",
+    items: ["Project summary", "Industry", "Project size", "Project goal", "Timeline"],
+  },
+  {
+    id: "ai-app",
+    title: "Creating an app with AI",
+    blurb: "You want to build an app, with AI or for AI.",
+    items: ["Purpose of the app", "Who will use it", "What it should do", "Data you already have", "Desired business value", "Timeline"],
+  },
+  {
     id: "it-project",
     title: "IT project",
-    sentences: [
-      "My role is {role} and I want to implement {what}.",
-      "It should help us {goal}.",
-      "The people involved are {who}, and it has to be done by {when}.",
-    ],
-    hints: {
-      role: "your role",
-      what: "what you want to implement",
-      goal: "your goal",
-      who: "who is involved",
-      when: "the deadline",
-    },
+    blurb: "A system to introduce, replace or connect.",
+    items: ["Your role", "What you want to implement", "Project goal", "Who is involved", "Deadline"],
   },
   {
-    id: "it-company",
-    title: "Company-wide rollout",
-    sentences: [
-      "I work as {role} at {company}, and we want to roll out {what} across the whole company.",
-      "The departments affected are {departments}.",
-      "What worries me most is {worry}.",
-    ],
-    hints: {
-      role: "your role",
-      company: "your company",
-      what: "what you want to roll out",
-      departments: "the departments affected",
-      worry: "what worries you most",
-    },
-  },
-  {
-    id: "ai-use-case",
-    title: "AI use case",
-    sentences: [
-      "My role is {role} and I want AI to {task}.",
-      "The people who would use it are {users}, and the data we have is {data}.",
-      "A good first result would be {first}.",
-    ],
-    hints: {
-      role: "your role",
-      task: "what the AI should do",
-      users: "who would use it",
-      data: "the data you have",
-      first: "a good first result",
-    },
-  },
-  {
-    id: "idea",
-    title: "Business idea",
-    sentences: [
-      "I have an idea: {idea}, for {for}.",
-      "Today people solve this by {exists}.",
-      "My first step would be {step}.",
-    ],
-    hints: {
-      idea: "your idea",
-      "for": "who it is for",
-      exists: "how it is solved today",
-      step: "your first step",
-    },
+    id: "ai-process",
+    title: "AI in a process",
+    blurb: "A process today that AI should take over or speed up.",
+    items: ["Your role", "The process today", "What AI should do", "Who works with it", "A good first result"],
   },
   {
     id: "team-change",
     title: "Change in the team",
-    sentences: [
-      "I lead {team}, and from {when} they will have to {change}.",
-      "What I hear people fear is {fear}.",
-    ],
-    hints: {
-      team: "your team",
-      when: "the date",
-      change: "what changes",
-      fear: "what people fear",
-    },
+    blurb: "People have to work differently from a certain date.",
+    items: ["Your team", "What changes", "From when", "What people fear"],
+  },
+  {
+    id: "idea",
+    title: "Business idea",
+    blurb: "An idea you want to test before you build it.",
+    items: ["Your idea", "Who it is for", "How it is solved today", "Your first step"],
   },
   {
     id: "no-idea",
     title: "Not sure where to start",
-    sentences: [
-      "I am {role}. My problem is {problem}, and I do not know where to start.",
-    ],
-    hints: {
-      role: "your role",
-      problem: "your problem",
-    },
+    blurb: "A problem, and no plan yet.",
+    items: ["Your role", "Your problem", "What you have tried"],
   },
 ];
 
-const SLOT = /\{(\w+)\}/g;
+type Say = (english: string) => string;
+const same: Say = s => s;
 
-/** The blanks of a sentence, in the order they appear. */
-export function slotsOf(sentence: string): string[] {
-  return [...sentence.matchAll(SLOT)].map(m => m[1]);
+/** One list line: "- Label: value". The value may be empty. */
+const ITEM = /^- ([^:\n]+):[ \t]*(.*)$/;
+
+/** The text a template writes into the field: its title, then one empty line per item. */
+export function templateText(template: PromptTemplate, say: Say = same): string {
+  return [say(template.title), ...template.items.map(i => `- ${say(i)}: `)].join("\n");
 }
 
-/** A sentence cut into text and blanks, for drawing the blanks as inputs. */
-export function partsOf(sentence: string): { text?: string; slot?: string }[] {
-  const out: { text?: string; slot?: string }[] = [];
-  let last = 0;
-  for (const m of sentence.matchAll(SLOT)) {
-    if (m.index > last) out.push({ text: sentence.slice(last, m.index) });
-    out.push({ slot: m[1] });
-    last = m.index + m[0].length;
+/** Where each line starts, and the line itself. */
+function linesOf(text: string): { start: number; line: string }[] {
+  const out: { start: number; line: string }[] = [];
+  let start = 0;
+  for (const line of text.split("\n")) {
+    out.push({ start, line });
+    start += line.length + 1;
   }
-  if (last < sentence.length) out.push({ text: sentence.slice(last) });
   return out;
 }
 
-/**
- * The text a template writes into the chat box: its sentences, each blank shown
- * as its name in square brackets ("[your role]") for the person to type over.
- */
-export function fillText(template: PromptTemplate, say: (english: string) => string = s => s): string {
-  return template.sentences
-    .map(sentence => say(sentence).replace(SLOT, (m, id: string) => `[${say(template.hints[id] ?? id)}]`))
-    .join(" ");
+/** Where typing begins on a list line: just after "- Label: ". Null when the line is not one. */
+function valueStart(line: string): number | null {
+  const m = ITEM.exec(line);
+  return m ? line.length - m[2].length : null;
 }
 
-/** The next "[…]" at or after `from` as a [start, end) range; null when none is left. */
-export function nextBlank(text: string, from: number): [number, number] | null {
-  const re = /\[[^\]\n]+\]/g;
-  re.lastIndex = Math.max(0, from);
-  const m = re.exec(text);
-  return m ? [m.index, m.index + m[0].length] : null;
+/**
+ * The caret for a click or a Tab at `pos`: on a list line, a caret inside the
+ * "- Label: " part moves to just after it, so clicking anywhere on the line
+ * lands where the answer goes. Anywhere else the caret stays where it is.
+ */
+export function caretFor(text: string, pos: number): number {
+  for (const { start, line } of linesOf(text)) {
+    if (pos < start || pos > start + line.length) continue;
+    const v = valueStart(line);
+    return v !== null && pos - start < v ? start + v : pos;
+  }
+  return pos;
+}
+
+/**
+ * The end of the next list line after the one holding `from` — where Tab goes.
+ * The first line still empty wins over a filled one, so Tab after a template
+ * walks the blanks; null when no list line follows.
+ */
+export function nextField(text: string, from: number): number | null {
+  const lines = linesOf(text);
+  const here = lines.findIndex(l => from >= l.start && from <= l.start + l.line.length);
+  const after = lines.slice(here + 1).filter(l => valueStart(l.line) !== null);
+  const pick = after.find(l => ITEM.exec(l.line)![2].trim() === "") ?? after[0];
+  return pick ? pick.start + pick.line.length : null;
+}
+
+/** The first list line still empty, as a caret position; null when every line is filled. */
+export function firstEmptyField(text: string): number | null {
+  for (const { start, line } of linesOf(text)) {
+    const m = ITEM.exec(line);
+    if (m && m[2].trim() === "") return start + line.length;
+  }
+  return null;
+}
+
+/**
+ * What the consultant receives: the text with every list line left empty taken
+ * out, and a template's title dropped when none of its lines was filled. An
+ * empty line never reaches the consultant (it would only ask about it again).
+ */
+export function cleanPrompt(text: string): string {
+  const kept = text.split("\n").filter(line => {
+    const m = ITEM.exec(line);
+    return !m || m[2].trim() !== "";
+  });
+  // A heading (a line that is not a list item) followed by no list item.
+  const out = kept.filter((line, i) => {
+    if (ITEM.test(line) || line.trim() === "") return true;
+    const wasHeading = text.split("\n").some((l, j, all) => l === line && ITEM.test(all[j + 1] ?? ""));
+    return !wasHeading || ITEM.test(kept[i + 1] ?? "");
+  });
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -45,8 +45,8 @@ function friendlyError(raw: string, t: (en: string) => string): string {
 
 /** Plain, non-jargon reasons to be here — the right half of the screen. */
 const HERO_POINTS = [
-  "A consultant works out what to change, and how.",
-  "A coach takes care of the people side of it.",
+  "Say once what your project needs.",
+  "Your consultant drafts tailored consulting methods for it at once.",
   "You end up with a document you can hand over, not a chat log.",
 ];
 
@@ -251,7 +251,7 @@ export default function LoginPage() {
           <h1>{signup ? t("Create your account") : t("Welcome back")}</h1>
           <p className="auth-sub">
             {signup
-              ? t("Two agents, one project. It takes a minute to set up.")
+              ? t("Your personal AI consultant. It takes a minute to set up.")
               : t("Sign in to pick up where you left off.")}
           </p>
 
@@ -367,7 +367,7 @@ export default function LoginPage() {
           <div className="auth-mascots">
             <div className="am">
               <AgentMascot role="coach" size={68} enter />
-              <span>{t("Coach")}</span>
+              <span>{t("Assistant")}</span>
             </div>
             <div className="am">
               <AgentMascot role="consultant" size={68} enter />
@@ -375,7 +375,7 @@ export default function LoginPage() {
             </div>
           </div>
           <span className="eyebrow">{t("Train your AI project agents")}</span>
-          <h2>{t("Your project, thought through by two agents who ask the right questions.")}</h2>
+          <h2>{t("Your project, thought through by a consultant who asks the right questions.")}</h2>
           <ul className="plist">
             {HERO_POINTS.map(p => <li key={p}>{t(p)}</li>)}
           </ul>

@@ -3,299 +3,375 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@/lib/agents";
 import { holdsSlot, TYPE_CATALOG } from "@/lib/agent-types";
-import { experienceFor, LEVELS } from "@/lib/agent-level";
-import { useMascotLevels } from "@/lib/mascot-level";
 import { useEntitlement } from "@/lib/entitlement";
-import { methodLabel, methodBlurb } from "@/lib/method-labels";
-import { PROMPT_TEMPLATES, fillText, nextBlank, partsOf, type PromptTemplate } from "@/lib/prompt-templates";
+import { methodBlurb } from "@/lib/method-labels";
+import { PROMPT_TEMPLATES, templateText, caretFor, nextField, firstEmptyField, cleanPrompt, type PromptTemplate } from "@/lib/prompt-templates";
 import { requestStartPlan, requestMethodDraft, existingFor, templateById, StartError } from "@/lib/start-flow";
 import type { DraftState } from "@/lib/method-draft";
-import { deliverableFor } from "@/lib/deliverables";
 import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
 import { useT } from "@/lib/language";
 import { AgentMascot } from "@/components/layout/agent-mascot";
 import { RightTabs, type RightView } from "@/components/layout/right-tabs";
-import { IconBack, IconAlert, IconPlus, IconList, IconArrowUp } from "@/components/layout/agxp-icons";
+import { IconAlert, IconArrow, IconBack, IconCheck, IconList, IconSearch, IconUsers, IconX } from "@/components/layout/agxp-icons";
 
 /** What the screen needs to put the team into the project. */
 export interface Activation { prompt: string; plan: StartPlan; reuse: Agent | null }
 
-export type PadStage = "write" | "plan";
-type View = "write" | "templates" | "glossary" | "choosing" | "plan";
+/** What the Cockpit shows before there is a project: the guide, or one of the three buttons' pages. */
+type Page = "guide" | "library" | "methods";
+/** Where the start is: writing, then the consultant being chosen, then the project being opened. */
+type Phase = "write" | "choosing" | "starting";
 
 const MAX = 6000;
 
 /**
- * The start screen, in the layout of the Mural of 19.11. (meeting 2026-11-20):
- * the normal workspace, with the left panel's tabs reading "Prompt Pad |
- * Consultant". You say what you want — typed, or from a template — and the app
- * works out which consultant fits and which methods the project needs; the
- * Consultant tab then shows who that is, and you only press Start.
+ * The start screen (meeting 2026-11-27, after Ana's Prompt Pad of 2026-11-26).
  *
- * Clean on purpose (Patryk: "noch ein Ticken zu bunt", "keine leuchtenden
- * Gimmicks"): greys, hairlines, one solid button.
+ * Left, the landing: one question, one big empty field (Patryk: "die schwarze
+ * Box muss komplett leer sein"), three buttons — Prompt Library, Consulting
+ * Methods, Activate Assistant — and Run. Right, the Cockpit, larger than the
+ * field's side and working like a browser: it guides by default ("we choose
+ * your personal AI consultant after your first prompt"), and each of the three
+ * buttons opens its page there, so the field keeps its room and what is typed
+ * in it stays in view.
+ *
+ * Run does everything in one go: the consultant is chosen (or the user's own
+ * of that type reused), the first draft of every method is started, and the
+ * chat with the consultant opens on the left with the Cockpit's methods
+ * filling in beside it. No confirmation screen in between — every button has
+ * to earn its place (Patryk: "jeder Button wird hinterfragt").
  */
-export function PromptPad({ agents, onActivate, onStage, onDraft }: {
+export function StartWorkspace({ agents, onActivate, onDraft, leftShare = 1 }: {
   agents: Agent[];
   /** Puts the team into the project and opens the chat. Throws on failure. */
   onActivate: (a: Activation) => Promise<void>;
-  /** Which step this is, for the Cockpit beside it. */
-  onStage?: (stage: PadStage) => void;
-  /** The first method draft, written in the background once a consultant is chosen. */
+  /** The first method draft, written in the background once the consultant is chosen. */
   onDraft?: (draft: DraftState | null) => void;
+  /** The field's share of the row; the Cockpit has 1.2. */
+  leftShare?: number;
 }) {
   const tr = useT();
   const { plan: account } = useEntitlement();
-  const levels = useMascotLevels();
-  const [view, setView] = useState<View>("write");
   const [text, setText] = useState("");
-  const [startPlan, setStartPlan] = useState<StartPlan | null>(null);
-  const [reuseId, setReuseId] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("write");
+  const [plan, setPlan] = useState<StartPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
+  const [side, setSide] = useState<RightView>("methods");
+  const [page, setPage] = useState<Page>("guide");
+  /** Below ~1000px only one side is drawn: which one. */
+  const [pane, setPane] = useState<"field" | "cockpit">("field");
 
   const areaRef = useRef<HTMLTextAreaElement>(null);
-  const ready = text.trim().length > 0 && text.length <= MAX;
-  // After a template is written in, the first blank is selected, ready to type over.
-  const selectBlank = useRef(false);
+  const prompt = cleanPrompt(text);
+  const busy = phase !== "write";
+  const ready = prompt.length > 0 && text.length <= MAX && !busy;
+
+  // Where the caret goes after a list is written in: its first empty line.
+  const caretAt = useRef<number | null>(null);
   useEffect(() => {
     const el = areaRef.current;
-    if (!selectBlank.current || view !== "write" || !el) return;
-    selectBlank.current = false;
+    if (caretAt.current === null || !el) return;
+    const at = caretAt.current;
+    caretAt.current = null;
     el.focus();
-    const b = nextBlank(el.value, 0);
-    if (b) el.setSelectionRange(b[0], b[1]);
-  }, [view, text]);
-  // The field grows with what is written, like a chat box, up to a ceiling.
-  useEffect(() => {
-    const el = areaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 280)}px`;
-  }, [text, view]);
-  const onConsultant = view === "plan" && !!startPlan;
-  useEffect(() => { onStage?.(onConsultant ? "plan" : "write"); }, [onConsultant, onStage]);
+    el.setSelectionRange(at, at);
+  }, [text, pane]);
+
+  /** A button's page in the Cockpit; the same button again goes back to the guide. */
+  function openPage(p: Page) {
+    setSide("methods");
+    setPage(cur => (cur === p ? "guide" : p));
+    setPane("cockpit");
+  }
+  function openAssistant() {
+    setSide(cur => (cur === "coach" ? "methods" : "coach"));
+    setPane("cockpit");
+  }
+  const backToField = () => { setPane("field"); setPage("guide"); };
+
+  function insertTemplate(t: PromptTemplate) {
+    const list = templateText(t, tr);
+    const head = text.trimEnd();
+    const next = head ? `${head}\n\n${list}` : list;
+    caretAt.current = (head ? head.length + 2 : 0) + (firstEmptyField(list) ?? list.length);
+    setText(next);
+    setPage("guide");
+    setPane("field");
+  }
 
   // The newest draft request: an older one that lands late is dropped.
   const draftRun = useRef(0);
-  /** Writes the first draft of every method while the person reads the plan. Never blocks, never shows an error. */
-  function beginDraft(prompt: string, kind: string) {
+  /** Writes the first draft of every method in the background. Never blocks, never shows an error. */
+  function beginDraft(p: string, kind: string) {
     const run = ++draftRun.current;
     onDraft?.({ kind, status: "pending", drafts: [] });
-    requestMethodDraft(prompt, kind)
+    requestMethodDraft(p, kind)
       .then(drafts => { if (run === draftRun.current) onDraft?.({ kind, status: "ready", drafts }); })
       .catch(() => { if (run === draftRun.current) onDraft?.({ kind, status: "failed", drafts: [] }); });
   }
 
-  async function choose() {
+  async function run() {
     if (!ready) return;
     setError(null);
-    setView("choosing");
+    setPlan(null);
+    setPhase("choosing");
+    setSide("methods");
+    setPage("guide");
     draftRun.current++;
     onDraft?.(null);
     try {
-      const plan = await requestStartPlan(text.trim());
-      setStartPlan(plan);
-      beginDraft(text.trim(), plan.kind);
-      // A consultant of this type that the user already has comes first.
-      setReuseId(existingFor(plan.kind, agents)[0]?.id ?? null);
-      setView("plan");
+      const chosen = await requestStartPlan(prompt);
+      setPlan(chosen);
+      // A consultant of this type that the user already has is the one that comes.
+      const reuse = existingFor(chosen.kind, agents)[0] ?? null;
+      if (!reuse && !canCreate(chosen.kind, agents, account.agentsPerType, account.maxAgents)) {
+        setError(tr("Your plan has no room for another consultant of this type. Archive one in the Agent Dashboard."));
+        setPhase("write");
+        return;
+      }
+      beginDraft(prompt, chosen.kind);
+      setPhase("starting");
+      await onActivate({ prompt, plan: chosen, reuse });
     } catch (e) {
-      setError(e instanceof StartError ? tr(e.message) : describeDbError(e, "Choosing a consultant"));
-      setView("write");
-    }
-  }
-
-  async function start() {
-    if (!startPlan || working) return;
-    setWorking(true);
-    setError(null);
-    try {
-      await onActivate({ prompt: text.trim(), plan: startPlan, reuse: agents.find(a => a.id === reuseId) ?? null });
-    } catch (e) {
+      draftRun.current++;
+      onDraft?.(null);
       setError(e instanceof StartError ? tr(e.message) : describeDbError(e, "Starting the consultant"));
-      setWorking(false);
+      setPhase("write");
     }
   }
-
-  const writeTemplate = (t: PromptTemplate) => { setText(fillText(t, tr)); selectBlank.current = true; setView("write"); };
-  const back = () => { setError(null); setView("write"); };
-  const sub = view === "templates" || view === "glossary";
-  const subName = view === "glossary" ? tr("Method Glossary") : tr("Command Prompts");
-
-  // Mural: once there is a consultant its tab leads, and the pad moves behind it.
-  const tabs: { id: "pad" | "consultant"; label: string }[] = [
-    { id: "pad", label: tr("Prompt Pad") },
-    { id: "consultant", label: tr("Consultant") },
-  ];
-  if (onConsultant) tabs.reverse();
-  // Nothing up here until there is a consultant to show.
-  const shown = startPlan ? tabs : tabs.filter(t => t.id === "pad");
 
   return (
-    <section className="panel pp" aria-label={tr("Prompt Pad")}>
-      <header className="pp-head">
-        <div className="rt-tabs" role="group" aria-label={tr("Show on this side")}>
-          {shown.map(t => {
-            const active = t.id === "consultant" ? onConsultant : !onConsultant;
-            const disabled = t.id === "consultant" && !startPlan;
-            return (
-              <button key={t.id} type="button" className="rt-tab" aria-pressed={active} disabled={disabled}
-                onClick={() => { if (t.id === "pad") { setError(null); setView("write"); } else if (startPlan) setView("plan"); }}>
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
+    <main id="main-content" tabIndex={-1} className="workspace start-ws"
+      data-active={pane === "field" ? "consultant" : "coach"} data-coach="split">
+      <h1 className="visually-hidden">{tr("New task")}</h1>
 
-      <div className="pp-body">
-        <div className="pp-col" data-view={view}>
-          {sub && (
-            <button type="button" className="back-link pp-back" onClick={back}>
-              <IconBack size={13} />{subName}
-            </button>
-          )}
+      <div className="slot" data-role="consultant" style={{ flexGrow: leftShare }}>
+        <section className="panel pp" aria-labelledby="pp-ask">
+          <div className="pp-col">
+            <label id="pp-ask" htmlFor="pp-area" className="pp-ask">{tr("Where do you need advice?")}</label>
+            <p className="pp-hint">{tr("Describe your project in a few sentences, or take a list from the Prompt Library and fill it in.")}</p>
 
-          {view === "write" && (
-            <>
-              <div className="pp-stage">
-                <div className="pp-composer">
-                  <textarea ref={areaRef} className="pp-area" value={text} maxLength={MAX} rows={3} autoFocus
-                    aria-label={tr("Describe your idea or your project")}
-                    placeholder={tr("Describe your idea or your project")}
-                    onChange={e => setText(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); choose(); }
-                      // Tab walks on to the next [blank] a template left; with none left it moves focus as usual.
-                      if (e.key === "Tab" && !e.shiftKey) {
-                        const b = nextBlank(text, e.currentTarget.selectionEnd);
-                        if (b) { e.preventDefault(); e.currentTarget.setSelectionRange(b[0], b[1]); }
-                      }
-                    }} />
-                  <div className="pp-composer-bar">
-                    <button type="button" className="pp-chip" onClick={() => setView("templates")}>
-                      <IconPlus size={14} />{tr("Command Prompts")}
-                    </button>
-                    <button type="button" className="pp-chip" onClick={() => setView("glossary")}>
-                      <IconList size={14} />{tr("Method Glossary")}
-                    </button>
-                    <button type="button" className="pp-send" disabled={!ready} onClick={choose}>
-                      {tr("Activate Assistant")}<IconArrowUp size={15} />
-                    </button>
-                  </div>
-                </div>
+            <div className="pp-field" data-busy={busy || undefined}>
+              <textarea id="pp-area" ref={areaRef} className="pp-area" value={text} maxLength={MAX}
+                readOnly={busy} spellCheck autoFocus
+                onChange={e => setText(e.target.value)}
+                onClick={e => {
+                  // A click on a list line's label lands where its answer goes.
+                  const el = e.currentTarget;
+                  if (el.selectionStart !== el.selectionEnd) return;
+                  const at = caretFor(el.value, el.selectionStart);
+                  if (at !== el.selectionStart) el.setSelectionRange(at, at);
+                }}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); return; }
+                  // Tab walks the list's lines; with none left it moves focus as usual.
+                  if (e.key === "Tab" && !e.shiftKey) {
+                    const at = nextField(text, e.currentTarget.selectionEnd);
+                    if (at !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(at, at); }
+                  }
+                }} />
+              {text.length > MAX * 0.8 && <span className="pp-count" aria-live="polite">{text.length.toLocaleString()} / {MAX.toLocaleString()}</span>}
+            </div>
+
+            <div className="pp-actions">
+              <div className="pp-tools" role="group" aria-label={tr("Help with your prompt")}>
+                <button type="button" className="pp-tool" aria-pressed={side === "methods" && page === "library"}
+                  onClick={() => openPage("library")}>
+                  <IconList size={15} />{tr("Prompt Library")}
+                </button>
+                <button type="button" className="pp-tool" aria-pressed={side === "methods" && page === "methods"}
+                  onClick={() => openPage("methods")}>
+                  <IconSearch size={15} />{tr("Consulting Methods")}
+                </button>
+                <button type="button" className="pp-tool" aria-pressed={side === "coach"}
+                  onClick={openAssistant}>
+                  <IconUsers size={15} />{tr("Activate Assistant")}
+                </button>
               </div>
-            </>
-          )}
-
-          {view === "templates" && (
-            <ul className="pp-cards">
-              {PROMPT_TEMPLATES.map(t => (
-                <li key={t.id}>
-                  <button type="button" className="pp-card" onClick={() => writeTemplate(t)}>
-                    <span className="pp-card-t">{tr(t.title)}</span>
-                    <span className="pp-card-b">
-                      {t.sentences.map((sentence, n) => (
-                        <span key={n}>
-                          {partsOf(tr(sentence)).map((p, i) => p.slot
-                            ? <span key={i} className="pp-ph">[{tr(t.hints[p.slot] ?? p.slot)}]</span>
-                            : <span key={i}>{p.text}</span>)}
-                          {" "}
-                        </span>
-                      ))}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {view === "glossary" && <Glossary />}
-
-          {view === "choosing" && (
-            <div className="pp-wait" role="status">
-              <span className="spinner spinner-lg" aria-hidden="true" />
-              <p>{tr("Choosing your consultant…")}</p>
+              <button type="button" className="pp-run" disabled={!ready} onClick={run}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                title={tr("Run (Ctrl + Enter)")}>
+                {busy ? <><span className="spinner" aria-hidden="true" />{tr("Running…")}</> : <>{tr("Run")}<IconArrow size={15} /></>}
+              </button>
             </div>
-          )}
 
-          {view === "plan" && startPlan && (
-            <PlanCard plan={startPlan} agents={agents} reuseId={reuseId} setReuseId={setReuseId}
-              level={(reuseId && levels[reuseId]) || 1}
-              canCreate={canCreate(startPlan.kind, agents, account.agentsPerType, account.maxAgents)} working={working} onStart={start} />
-          )}
-
-          {error && (
-            <div className="inline-error pp-error" role="alert">
-              <IconAlert size={14} /><p className="ie-detail">{error}</p>
-            </div>
-          )}
-        </div>
+            {error && (
+              <div className="inline-error pp-error" role="alert">
+                <IconAlert size={14} /><p className="ie-detail">{error}</p>
+              </div>
+            )}
+          </div>
+        </section>
       </div>
-    </section>
+
+      <div className="seam is-static" aria-hidden="true"><span className="seam-rail" /></div>
+
+      {/* data-view stays "methods": the workspace hides the Cockpit panel under
+          "coach" because there the Assistant is a panel of its own. Here the
+          one panel draws both, so the tabs only change what is inside it. */}
+      <div className="slot coach-slot split" data-role="coach" data-view="methods" style={{ flexGrow: 1.2 }}>
+        <section className="panel methods-panel cp" aria-label={tr("Cockpit")}>
+          <header className="cp-head">
+            <button type="button" className="cp-to-field" onClick={backToField}>
+              <IconBack size={13} />{tr("Your prompt")}
+            </button>
+            <RightTabs view={side} onChange={v => { setSide(v); if (v === "methods") setPage("guide"); }} />
+            {side === "methods" && page !== "guide" && (
+              <button type="button" className="cp-close" onClick={() => setPage("guide")} aria-label={tr("Close")}>
+                <IconX size={14} />
+              </button>
+            )}
+          </header>
+          <div className="cp-body">
+            {side === "coach"
+              ? <AssistantHelp />
+              : page === "library"
+                ? <Library onUse={insertTemplate} />
+                : page === "methods"
+                  ? <MethodGlossary />
+                  : <Guide phase={phase} hasText={prompt.length > 0} plan={plan} />}
+          </div>
+        </section>
+      </div>
+    </main>
   );
 }
 
 /**
- * The right-hand side while there is no chat yet: the same Cockpit | Assistant
- * tabs the workspace will have, and one sentence in the middle (Mural 19.11.).
+ * The Cockpit before the first prompt: what happens, in three steps, the one
+ * the person is on lit. After Run the same three steps become the progress.
  */
-export function CockpitPlaceholder({ stage, draft }: { stage: PadStage; draft?: DraftState | null }) {
+function Guide({ phase, hasText, plan }: { phase: Phase; hasText: boolean; plan: StartPlan | null }) {
   const tr = useT();
-  const [view, setView] = useState<RightView>("methods");
-  // Once a consultant is chosen, its methods are already here, with the first
-  // draft filling in as it arrives (Mural: "shown directly when the consultant is chosen").
-  const stations = stage === "plan" && draft ? deliverableFor("consultant", draft.kind).stations.slice(0, 10) : [];
-  const showMethods = view === "methods" && stations.length > 0;
+  const tpl = plan ? templateById(plan.kind) : null;
+  const steps = phase === "write"
+    ? [
+      { t: tr("Describe your project"), d: tr("On the left, in your own words. The Prompt Library has lists to fill in."), s: hasText ? "done" : "now" },
+      { t: tr("Press Run"), d: tr("We choose the consultant that fits your project."), s: hasText ? "now" : "todo" },
+      { t: tr("Read your consulting methods"), d: tr("Every method is drafted here at once. Sharpen them in the chat with your consultant."), s: "todo" },
+    ]
+    : [
+      { t: tr("Reading your project"), d: "", s: "done" },
+      { t: tpl ? tr("Your consultant: {type}", { type: tpl.type }) : tr("Choosing your consultant…"), d: plan?.reason ?? "", s: plan ? "done" : "now" },
+      { t: tr("Drafting every method"), d: "", s: plan ? "now" : "todo" },
+    ];
   return (
-    <section className="panel methods-panel cp-idle" aria-label={tr("Cockpit")}>
-      <header className="mp-head">
-        <div className="mp-head-row"><RightTabs view={view} onChange={setView} /></div>
-        {showMethods && (
-          <div className="mp-head-txt">
-            <h2 className="mp-title">{tr("Consulting Methods")}</h2>
-            <p className="mp-intro">{draft?.status === "pending" ? tr("Writing a first draft of every method…") : tr("This is your new consultant. Over time it specializes and gets to know you.")}</p>
-          </div>
-        )}
-      </header>
-      {showMethods ? (
-        <div className="mp-body">
-          <DraftList stations={stations} draft={draft!} />
-        </div>
-      ) : (
-        <div className="cp-idle-body">
-          <p>{view === "coach"
-            ? tr("Your Assistant joins once your consultant has started.")
-            : stage === "plan"
-              ? tr("This is your new consultant. Over time it specializes and gets to know you.")
-              : tr("Your personal consultant is chosen after your first prompt.")}</p>
-        </div>
-      )}
-    </section>
+    <div className="cp-guide">
+      <div className="cp-hello">
+        <AgentMascot role="consultant" size={56} state={phase === "write" ? "idle" : "thinking"} />
+        <p className="cp-lead">
+          {phase === "write"
+            ? tr("We choose your personal AI consultant after your first prompt.")
+            : tr("Your consultant is getting ready.")}
+        </p>
+      </div>
+      <ol className="cp-steps" aria-live="polite">
+        {steps.map((s, i) => (
+          <li key={i} className={`cp-step is-${s.s}`}>
+            <span className="cp-node" aria-hidden="true">
+              {s.s === "done" ? <IconCheck size={12} /> : phase !== "write" && s.s === "now" ? <span className="spinner" /> : i + 1}
+            </span>
+            <span className="cp-step-t">
+              <span className="cp-step-l">{s.t}</span>
+              {s.d && <span className="cp-step-d">{s.d}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-/** The methods of the chosen consultant, each with its first draft once there is one. */
-function DraftList({ stations, draft }: { stations: { label: string; note?: string }[]; draft: DraftState }) {
-  const text = new Map(draft.drafts.map(d => [d.label, d.text]));
+/** The Prompt Library: one card per list; a click writes it into the field. */
+function Library({ onUse }: { onUse: (t: PromptTemplate) => void }) {
+  const tr = useT();
   return (
-    <ol className="mp-steps">
-      {stations.map(s => (
-        <li key={s.label} className="mp-step todo">
-          <span className="mp-node" aria-hidden="true" />
-          <span className="mp-step-t">
-            <span className="mp-step-l">{s.label}</span>
-            {text.has(s.label)
-              ? <span className="mp-step-d">{text.get(s.label)}</span>
-              : draft.status === "pending"
-                ? <span className="mp-step-d is-wait" aria-hidden="true" />
-                : s.note && <span className="mp-step-n">{s.note}</span>}
-          </span>
-        </li>
+    <div className="cp-page">
+      <h2 className="cp-title">{tr("Prompt Library")}</h2>
+      <p className="cp-sub">{tr("Pick the list closest to your project. It goes into the field on the left: click a line and type.")}</p>
+      <ul className="cp-lib">
+        {PROMPT_TEMPLATES.map(t => (
+          <li key={t.id}>
+            <button type="button" className="cp-lib-card" onClick={() => onUse(t)}>
+              <span className="cp-lib-t">{tr(t.title)}</span>
+              <span className="cp-lib-b">{tr(t.blurb)}</span>
+              <span className="cp-lib-items">
+                {t.items.map(i => <span key={i}>{tr(i)}</span>)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Every consulting method the app has, with what it does in plain words. To read, not to pick. */
+function MethodGlossary() {
+  const tr = useT();
+  const [q, setQ] = useState("");
+  const names = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of TYPE_CATALOG.consultant) for (const m of [...t.primary, ...t.secondary]) set.add(m);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, []);
+  const needle = q.trim().toLowerCase();
+  const shown = needle
+    ? names.filter(n => n.toLowerCase().includes(needle) || methodBlurb(n).toLowerCase().includes(needle))
+    : names;
+  return (
+    <div className="cp-page">
+      <h2 className="cp-title">{tr("Consulting Methods")}</h2>
+      <p className="cp-sub">{tr("The methods your consultant works with. Which ones your project gets is decided after Run.")}</p>
+      <label className="cp-search">
+        <IconSearch size={14} />
+        <input type="search" value={q} onChange={e => setQ(e.target.value)}
+          placeholder={tr("Search {n} methods", { n: String(names.length) })} aria-label={tr("Search the methods")} />
+      </label>
+      {shown.length > 0 ? (
+        <dl className="cp-gloss">
+          {shown.map(n => <div key={n}><dt>{n}</dt><dd>{methodBlurb(n)}</dd></div>)}
+        </dl>
+      ) : <p className="cp-sub">{tr("No method matches.")}</p>}
+    </div>
+  );
+}
+
+/**
+ * Activate Assistant: help for someone who is stuck (Patryk: "der User braucht
+ * Hilfe"). The questions people ask before their first prompt, answered here
+ * at once — no model call, so asking costs nothing and never waits.
+ */
+function AssistantHelp() {
+  const tr = useT();
+  const faq: { q: string; a: string }[] = [
+    { q: tr("What should I write?"), a: tr("What you want to achieve, for whom, and by when. Three or four sentences are enough. Unsure? Open the Prompt Library, take a list and fill in its lines.") },
+    { q: tr("What happens when I press Run?"), a: tr("We read what you wrote and choose the consultant that fits. It drafts every consulting method for your project, here in the Cockpit, and its chat opens on the left.") },
+    { q: tr("What are consulting methods?"), a: tr("Proven tools consultants use, such as a stakeholder map or a risk register. Each one looks at your project from one side. Consulting Methods lists them all.") },
+    { q: tr("Do I have to answer an interview?"), a: tr("No. The methods are drafted from your first prompt. If you want them sharper, your consultant asks a few questions, one at a time.") },
+  ];
+  const [asked, setAsked] = useState<number[]>([]);
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [asked]);
+  return (
+    <div className="cp-page cp-help">
+      <div className="cp-hello">
+        <AgentMascot role="coach" size={48} />
+        <p className="cp-bubble">{tr("Hi, I'm your Assistant. Stuck somewhere? Pick a question.")}</p>
+      </div>
+      {asked.map(i => (
+        <div key={i} className="cp-qa">
+          <p className="cp-q">{faq[i].q}</p>
+          <p className="cp-bubble">{faq[i].a}</p>
+        </div>
       ))}
-    </ol>
+      <div className="cp-asks" ref={endRef}>
+        {faq.map((f, i) => !asked.includes(i) && (
+          <button key={i} type="button" className="cp-ask" onClick={() => setAsked(a => [...a, i])}>{f.q}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -305,80 +381,4 @@ function canCreate(kind: string, agents: Agent[], perType: number, maxAgents: nu
   const active = agents.filter(a => a.type === "consultant" && !a.archived_at);
   const mine = active.filter(a => holdsSlot(a) && a.tagline === tpl.sub).length;
   return mine < perType && active.length < maxAgents;
-}
-
-function PlanCard({ plan, agents, reuseId, setReuseId, level, canCreate, working, onStart }: {
-  plan: StartPlan; agents: Agent[]; reuseId: string | null; setReuseId: (id: string | null) => void;
-  level: number; canCreate: boolean; working: boolean; onStart: () => void;
-}) {
-  const tr = useT();
-  const tpl = templateById(plan.kind);
-  const have = existingFor(plan.kind, agents);
-  const reuse = have.find(a => a.id === reuseId) ?? null;
-  // Nothing to reuse and no room to make one: say so instead of a Start that fails.
-  const stuck = !reuse && !canCreate;
-  const lvl = reuse ? level : 1;
-  return (
-    <>
-      <div className="pp-agent">
-        <span className="pp-agent-face" aria-hidden="true">
-          <AgentMascot role="consultant" size={44} level={lvl} agentId={reuse?.id} />
-        </span>
-        <div className="pp-agent-txt">
-          <p className="pp-agent-name">{reuse ? reuse.name : tpl.type}</p>
-          <p className="pp-agent-role">{reuse ? tpl.type : tr("Consultant")}</p>
-        </div>
-        <div className="pp-agent-xp">
-          <span className="lbl">{tr("Experience")}</span>
-          <span className="pp-xp"><b>{tr(experienceFor(lvl))}</b>
-            <span className="pp-pips" aria-hidden="true">
-              {LEVELS.map(n => <i key={n} className={n <= lvl ? "on" : ""} />)}
-            </span>
-          </span>
-        </div>
-      </div>
-
-      <div className="pp-methods-card">
-        <p className="pp-sub">{plan.reason || tr("This is the list of consulting methods we generated for your consultant:")}</p>
-        {plan.reason && <p className="pp-sub-2">{tr("This is the list of consulting methods we generated for your consultant:")}</p>}
-        <ul className="pp-methods">
-          {plan.methods.map(m => (
-            <li key={m}><span>{m}</span><small>{methodLabel(m)}</small></li>
-          ))}
-        </ul>
-      </div>
-
-      {have.length > 0 && canCreate && (
-        <div className="pp-choice" role="group" aria-label={tr("Which consultant")}>
-          <button type="button" className="pp-pill" aria-pressed={reuse !== null} onClick={() => setReuseId(have[0].id)}>
-            {tr("Use {name}", { name: have[0].name })}
-          </button>
-          <button type="button" className="pp-pill" aria-pressed={reuse === null} onClick={() => setReuseId(null)}>
-            {tr("Create a new {type}", { type: tpl.type })}
-          </button>
-        </div>
-      )}
-      {stuck && <p className="pp-note">{tr("Your plan has no room for another consultant of this type. Archive one in the Agent Dashboard.")}</p>}
-
-      <button type="button" className="pp-start" disabled={working || stuck} onClick={onStart}>
-        {working ? <span className="spinner" aria-hidden="true" /> : tr("Start")}
-      </button>
-    </>
-  );
-}
-
-/** Every consulting method the app has, with what it does in plain words. */
-function Glossary() {
-  const names = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of TYPE_CATALOG.consultant) for (const m of [...t.primary, ...t.secondary]) set.add(m);
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, []);
-  return (
-    <dl className="pp-gloss">
-      {names.map(n => (
-        <div key={n}><dt>{n}</dt><dd>{methodBlurb(n)}</dd></div>
-      ))}
-    </dl>
-  );
 }
