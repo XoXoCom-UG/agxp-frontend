@@ -75,13 +75,3 @@ export function parseDraftReply(text: string, stations: DraftStation[]): MethodD
   return out.length ? out : null;
 }
 
-/** What `next dev` answers without a model (lib/dev-fake-ai.ts). */
-export function fakeDraft(stations: DraftStation[], prompt: string): MethodDraft[] {
-  const gist = prompt.replace(/\s+/g, " ").trim().slice(0, 70);
-  return stations.map((s, i) => ({
-    label: s.label,
-    text: i % 3 === 2
-      ? "offen: dazu steht noch nichts in deiner Beschreibung. (Demo)"
-      : `A first look at “${gist}”, seen through ${s.label.toLowerCase()}. (Demo: no model was asked.)`.slice(0, MAX_DRAFT_TEXT),
-  }));
-}

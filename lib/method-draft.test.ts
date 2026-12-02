@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { draftSystemPrompt, parseDraftReply, fakeDraft, MAX_DRAFT_TEXT } from "./method-draft.ts";
+import { draftSystemPrompt, parseDraftReply, MAX_DRAFT_TEXT } from "./method-draft.ts";
 import { saveDraft, loadDraft, DRAFT_KEY } from "./method-draft-store.ts";
 import { USER_BOUND_KEYS } from "./user-scope.ts";
 
@@ -39,12 +39,6 @@ test("an unreadable reply is no draft", () => {
   assert.equal(parseDraftReply("sorry", stations), null);
   assert.equal(parseDraftReply('{"drafts":[]}', stations), null);
   assert.equal(parseDraftReply('{"drafts":[{"label":"Nope","text":"x"}]}', stations), null);
-});
-
-test("the pretend draft covers every method", () => {
-  const d = fakeDraft(stations, "I want a new tool");
-  assert.deepEqual(d.map(x => x.label), stations.map(s => s.label));
-  assert.ok(d.every(x => x.text.length > 0 && x.text.length <= MAX_DRAFT_TEXT));
 });
 
 function memory(): Pick<Storage, "getItem" | "setItem"> & { raw: Record<string, string> } {

@@ -6,8 +6,7 @@ import { allowanceFor, blocked, beginAiCall, settleAiCall, takeRateSlot, type Sp
 import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax, cleanKind } from "@/lib/chat-input";
 import { deliverableFor } from "@/lib/deliverables";
-import { draftSystemPrompt, parseDraftReply, fakeDraft, MAX_DRAFT_METHODS } from "@/lib/method-draft";
-import { fakeAiOn } from "@/lib/dev-fake-ai";
+import { draftSystemPrompt, parseDraftReply, MAX_DRAFT_METHODS } from "@/lib/method-draft";
 
 /**
  * The first draft of every method (meeting 2026-11-20): started by the Prompt
@@ -51,12 +50,6 @@ export async function POST(req: NextRequest) {
   // The consultant's own agenda; an unknown type is the role's default.
   const stations = deliverableFor("consultant", cleanKind(typeof body?.kind === "string" ? body.kind : "") || null)
     .stations.slice(0, MAX_DRAFT_METHODS).map(s => ({ label: s.label, goal: s.goal }));
-
-  // The pretend assistant of `next dev` (lib/dev-fake-ai.ts): never in production.
-  if (fakeAiOn()) {
-    await new Promise(r => setTimeout(r, 2500)); // long enough to see it arrive in the background
-    return NextResponse.json({ drafts: fakeDraft(stations, prompt) });
-  }
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fail(500, "not_configured", "The assistant isn't configured on the server yet.");

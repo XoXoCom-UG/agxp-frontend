@@ -7,7 +7,6 @@ import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax } from "@/lib/chat-input";
 import { typesFor } from "@/lib/agent-types";
 import { startSystemPrompt, parseStartReply, FALLBACK_KIND } from "@/lib/start-plan";
-import { fakeAiOn, fakeStartPlan } from "@/lib/dev-fake-ai";
 
 /**
  * The Prompt Pad's request (meeting 2026-11-20): what the user typed in, which
@@ -45,11 +44,6 @@ export async function POST(req: NextRequest) {
     return fail(429, "rate_limited", "Too many requests.");
   }
 
-  // The pretend assistant of `next dev` (lib/dev-fake-ai.ts): never in production.
-  if (fakeAiOn()) {
-    const plan = fakeStartPlan(typesFor("consultant"));
-    if (plan) return NextResponse.json(plan);
-  }
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fail(500, "not_configured", "The assistant isn't configured on the server yet.");
 
