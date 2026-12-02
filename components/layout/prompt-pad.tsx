@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@/lib/agents";
-import { holdsSlot, TYPE_CATALOG } from "@/lib/agent-types";
+import { holdsSlot, kindFor, typesFor, TYPE_CATALOG } from "@/lib/agent-types";
 import { experienceFor, LEVELS } from "@/lib/agent-level";
 import { useMascotLevels } from "@/lib/mascot-level";
 import { useEntitlement } from "@/lib/entitlement";
@@ -11,13 +11,15 @@ import { deliverableFor } from "@/lib/deliverables";
 import { PROMPT_TEMPLATES, templateText, caretFor, nextField, firstEmptyField, cleanPrompt, type PromptTemplate } from "@/lib/prompt-templates";
 import { SUCCESS_EXAMPLES, type SuccessExample } from "@/lib/success-examples";
 import { signalsOf, nextMissing, SIGNALS, type SignalId } from "@/lib/command-signals";
+import { QUICK_QUESTIONS, composeQuick, type QuickAnswers } from "@/lib/quick-start";
 import { requestStartPlan, requestMethodDraft, existingFor, templateById, StartError } from "@/lib/start-flow";
 import type { DraftState } from "@/lib/method-draft";
 import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
 import { useT } from "@/lib/language";
 import { AgentMascot } from "@/components/layout/agent-mascot";
-import { IconAlert, IconArrow, IconBack, IconCheck, IconList, IconSearch, IconUsers, IconX } from "@/components/layout/agxp-icons";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
+import { IconAlert, IconArrow, IconBack, IconCheck, IconList, IconSearch, IconSpark, IconUsers, IconX } from "@/components/layout/agxp-icons";
 
 /** What the screen needs to put the team into the project. */
 export interface Activation { prompt: string; plan: StartPlan; reuse: Agent | null }
@@ -61,6 +63,12 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
   const [phase, setPhase] = useState<Phase>("write");
   const [plan, setPlan] = useState<StartPlan | null>(null);
   const [reuseId, setReuseId] = useState<string | null>(null);
+  /** "Customize my selection": the type and methods the person chose by hand, after saying they know what they do. */
+  const [custom, setCustom] = useState<{ kind: string; methods: Set<string> } | null>(null);
+  /** The quick questions, one at a time, instead of the field. */
+  const [quick, setQuick] = useState(false);
+  /** What the quick questions have made so far, for the Cockpit to read along. */
+  const [quickDraft, setQuickDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [left, setLeft] = useState<"pad" | "consultant">("pad");
   const [view, setView] = useState<View>("methods");
@@ -142,22 +150,24 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
       .catch(() => { if (run === draftRun.current) onDraft?.({ kind, status: "failed", drafts: [] }); });
   }
 
-  /** Run: the consultant is chosen and shown; the methods are drafted meanwhile. */
-  async function run() {
-    if (!ready) return;
+  /** Run: the consultant is chosen and shown; the methods are drafted meanwhile. `given` is a prompt the quick questions wrote. */
+  async function run(given?: string) {
+    const p = given !== undefined ? cleanPrompt(given) : prompt;
+    if (!p || p.length > MAX || phase !== "write") return;
     setError(null);
     setPlan(null);
+    setCustom(null);
     setPhase("choosing");
     setView("methods");
     setPage("home");
     draftRun.current++;
     onDraft?.(null);
     try {
-      const chosen = await requestStartPlan(prompt);
+      const chosen = await requestStartPlan(p);
       setPlan(chosen);
       // A consultant of this type that the user already has is recommended first.
       setReuseId(existingFor(chosen.kind, agents)[0]?.id ?? null);
-      beginDraft(prompt, chosen.kind);
+      beginDraft(p, chosen.kind);
       setPhase("chosen");
       setLeft("consultant");
       setPane("left");
@@ -167,13 +177,36 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
     }
   }
 
+  // The consultant that will work on the project — one the user already has
+  // (of the chosen type, or any of the team when the plan is full), or a new
+  // one — and the type whose methods it brings.
+  const reuse = agents.find(a => a.id === reuseId) ?? null;
+  const kind = custom?.kind ?? (reuse ? kindFor(reuse) : plan?.kind ?? null);
+
+  /** A different consultant or type was picked: its methods are drafted instead. */
+  function pickConsultant(id: string | null) {
+    setReuseId(id);
+    const a = agents.find(x => x.id === id);
+    const k = custom?.kind ?? (a ? kindFor(a) : plan?.kind);
+    if (k && k !== kind) beginDraft(prompt, k);
+  }
+  function pickType(k: string) {
+    const have = existingFor(k, agents)[0] ?? null;
+    setCustom({ kind: k, methods: new Set(templateById(k).primary) });
+    setReuseId(have?.id ?? null);
+    if (k !== kind) beginDraft(prompt, k);
+  }
+
   /** Start: the team goes into the project, the prompt becomes the first message. */
   async function start() {
-    if (!plan || phase !== "chosen") return;
+    if (!plan || !kind || phase !== "chosen") return;
     setError(null);
     setPhase("starting");
+    // Methods chosen by hand go into the first message, so the consultant works on those.
+    const picked = custom ? [...custom.methods] : [];
+    const opening = picked.length ? `${prompt}\n\n${tr("Methods I want to work on")}: ${picked.join(", ")}` : prompt;
     try {
-      await onActivate({ prompt, plan, reuse: agents.find(a => a.id === reuseId) ?? null });
+      await onActivate({ prompt: opening, plan: { ...plan, kind }, reuse });
       keepPrompt("");
     } catch (e) {
       setError(e instanceof StartError ? tr(e.message) : describeDbError(e, "Starting the consultant"));
@@ -186,12 +219,13 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
     draftRun.current++;
     onDraft?.(null);
     setPlan(null);
+    setCustom(null);
     setPhase("write");
     setLeft("pad");
     setView("methods");
   }
 
-  const canNew = plan ? canCreate(plan.kind, agents, account.agentsPerType, account.maxAgents) : false;
+  const canNew = kind ? canCreate(kind, agents, account.agentsPerType, account.maxAgents) : false;
 
   return (
     <main id="main-content" tabIndex={-1} className="workspace start-ws"
@@ -209,7 +243,10 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
             </div>
           </header>
 
-          {left === "pad" ? (
+          {left === "pad" && quick ? (
+            <QuickStart onCancel={() => { setQuick(false); setQuickDraft(""); }} onProgress={setQuickDraft}
+              onDone={p => { setQuick(false); setQuickDraft(""); setText(p); void run(p); }} />
+          ) : left === "pad" ? (
             <div className="pp-col">
               <div className="pp-intro">
                 <label htmlFor="pp-area" className="pp-ask">{tr("Where do you need advice?")}</label>
@@ -235,13 +272,26 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
                         if (at !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(at, at); }
                       }
                     }} />
+                  {/* The empty field offers the fast way in: six taps instead of a blank page. */}
+                  {!text && phase === "write" && (
+                    <div className="pp-quick">
+                      <button type="button" className="pp-quick-btn" onClick={() => setQuick(true)}>
+                        <span className="pp-quick-ic" aria-hidden="true"><IconSpark size={16} /></span>
+                        <span className="pp-quick-t">
+                          <b>{tr("Not sure what to write?")}</b>
+                          <small>{tr("Answer {n} quick questions · about 20 seconds", { n: String(QUICK_QUESTIONS.length) })}</small>
+                        </span>
+                        <IconArrow size={15} />
+                      </button>
+                    </div>
+                  )}
                   <div className="pp-paper-foot">
                     <span className="pp-keys">
                       {text.length > MAX * 0.8
                         ? `${text.length.toLocaleString()} / ${MAX.toLocaleString()}`
                         : tr("Ctrl + Enter to run")}
                     </span>
-                    <button type="button" className="pp-run" disabled={!ready} onClick={run}
+                    <button type="button" className="pp-run" disabled={!ready} onClick={() => run()}
                       aria-keyshortcuts="Control+Enter Meta+Enter">
                       {phase === "choosing"
                         ? <><span className="spinner" aria-hidden="true" />{tr("Running…")}</>
@@ -271,8 +321,16 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
               {error && <ErrorLine text={error} />}
             </div>
           ) : plan && (
-            <ConsultantStep plan={plan} agents={agents} reuseId={reuseId} setReuseId={setReuseId}
-              canNew={canNew} starting={phase === "starting"} error={error}
+            <ConsultantStep plan={plan} kind={kind ?? plan.kind} agents={agents} reuse={reuse} onPick={pickConsultant}
+              canNew={canNew} custom={custom} onType={pickType}
+              onToggle={m => setCustom(c => {
+                if (!c) return c;
+                const next = new Set(c.methods);
+                if (next.has(m)) next.delete(m); else next.add(m);
+                return { ...c, methods: next };
+              })}
+              onCustomize={() => setCustom({ kind: kind ?? plan.kind, methods: new Set(kind === plan.kind ? plan.methods : templateById(kind ?? plan.kind).primary) })}
+              starting={phase === "starting"} error={error}
               onStart={start} onEdit={editPrompt} />
           )}
         </section>
@@ -304,7 +362,7 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
               : view === "consultant" ? <ConsultantView plan={plan} agents={agents} reuseId={reuseId} />
                 : page === "library" ? <Library onList={pickList} onExample={pickExample} onClose={() => setPage("home")} />
                   : page === "glossary" ? <MethodGlossary onClose={() => setPage("home")} />
-                    : <MethodsView phase={phase} prompt={prompt} plan={plan} draft={draft ?? null} />}
+                    : <MethodsView phase={phase} prompt={quick ? quickDraft : prompt} plan={plan} kind={kind} known={reuse?.name ?? null} draft={draft ?? null} />}
           </div>
         </section>
       </div>
@@ -322,27 +380,46 @@ function ErrorLine({ text }: { text: string }) {
 
 /**
  * The Consultant tab after Run (Mural 19.11.): who comes to this project, the
- * methods generated for it, and Start. With a consultant of that type already
- * on the team it is recommended; a new one "with a different toolset" stays
- * one click away while the plan has room.
+ * methods generated for it, and Start.
+ *
+ * - No consultant on the team yet: "There is no consultant yet".
+ * - One of the chosen type on the team: it is recommended; a new one "with a
+ *   different toolset" stays one click away while the plan has room.
+ * - A team without that type: a new one is recommended.
+ * - The plan full: no dead end — one of the consultants already on the team
+ *   can take the project instead.
+ * - "Customize my selection", small, behind a "Yes, I know what I'm doing":
+ *   the type and the methods chosen by hand.
  */
-function ConsultantStep({ plan, agents, reuseId, setReuseId, canNew, starting, error, onStart, onEdit }: {
-  plan: StartPlan; agents: Agent[]; reuseId: string | null; setReuseId: (id: string | null) => void;
-  canNew: boolean; starting: boolean; error: string | null; onStart: () => void; onEdit: () => void;
+function ConsultantStep({ plan, kind, agents, reuse, onPick, canNew, custom, onType, onToggle, onCustomize, starting, error, onStart, onEdit }: {
+  plan: StartPlan; kind: string; agents: Agent[]; reuse: Agent | null; onPick: (id: string | null) => void;
+  canNew: boolean; custom: { kind: string; methods: Set<string> } | null;
+  onType: (kind: string) => void; onToggle: (method: string) => void; onCustomize: () => void;
+  starting: boolean; error: string | null; onStart: () => void; onEdit: () => void;
 }) {
   const tr = useT();
   const levels = useMascotLevels();
-  const tpl = templateById(plan.kind);
-  const have = existingFor(plan.kind, agents);
-  const reuse = have.find(a => a.id === reuseId) ?? null;
+  const { plan: account } = useEntitlement();
+  const [asking, setAsking] = useState(false);
+  const tpl = templateById(kind);
+  const team = agents.filter(a => a.type === "consultant" && !a.archived_at);
+  const sameType = existingFor(kind, agents);
   const lvl = reuse ? (levels[reuse.id] || 1) : 1;
-  // Nothing to reuse and no room to make one: say so instead of a Start that fails.
-  const stuck = !reuse && !canNew;
-  const lead = reuse
-    ? tr("We recommend this consultant. It is the best fit for your project.")
-    : have.length > 0
-      ? tr("We recommend a new consultant with a different toolset for this project.")
-      : tr("There is no consultant yet. This one is made for your project.");
+  // Nothing to reuse and no room to make one: offer the team instead of a Start that fails.
+  const full = !reuse && !canNew;
+  const lead = custom
+    ? tr("Your own selection.")
+    : reuse && kindFor(reuse) === plan.kind
+      ? tr("We recommend this consultant. It is the best fit for your project.")
+      : reuse
+        ? tr("One of your consultants takes this project.")
+        : team.length === 0
+          ? tr("There is no consultant yet. This one is made for your project.")
+          : tr("We recommend a new consultant with a different toolset for this project.");
+  // The methods shown: the plan's when it is the plan's type, the type's own otherwise.
+  const methods = custom
+    ? [...tpl.primary, ...tpl.secondary]
+    : kind === plan.kind ? plan.methods : tpl.primary;
   return (
     <div className="cs-col">
       <button type="button" className="back-link cs-back" onClick={onEdit}>
@@ -363,57 +440,103 @@ function ConsultantStep({ plan, agents, reuseId, setReuseId, canNew, starting, e
           <span className="cs-pips" aria-hidden="true">{LEVELS.map(n => <i key={n} className={n <= lvl ? "on" : ""} />)}</span>
         </div>
       </div>
-      {plan.reason && <p className="cs-reason">{plan.reason}</p>}
+      {!custom && kind === plan.kind && plan.reason && <p className="cs-reason">{plan.reason}</p>}
+
+      {custom && (
+        <div className="cs-types" role="group" aria-label={tr("Consultant type")}>
+          {typesFor("consultant", account).map(t => (
+            <button key={t.id} type="button" className="cs-pill" aria-pressed={t.id === kind} onClick={() => onType(t.id)}>{t.type}</button>
+          ))}
+        </div>
+      )}
 
       <div className="cs-methods">
-        <p className="cs-methods-t">{tr("This is the list of consulting methods we generated for your consultant:")}</p>
+        <p className="cs-methods-t">
+          {custom ? tr("Choose the methods you want to work on:") : tr("This is the list of consulting methods we generated for your consultant:")}
+        </p>
         <ol>
-          {plan.methods.map((m, i) => (
-            <li key={m} style={{ "--i": i } as React.CSSProperties}>
-              <span className="cs-m-n">{i + 1}</span>
+          {methods.map((m, i) => (
+            <li key={m} style={{ "--i": i } as React.CSSProperties} className={custom ? "is-pick" : ""}>
+              {custom ? (
+                <label className="cs-check">
+                  <input type="checkbox" checked={custom.methods.has(m)} onChange={() => onToggle(m)} />
+                  <span className="cs-box" aria-hidden="true"><IconCheck size={11} /></span>
+                </label>
+              ) : <span className="cs-m-n">{i + 1}</span>}
               <span className="cs-m-l">{m}</span>
               <span className="cs-m-b">{methodLabel(m)}</span>
             </li>
           ))}
         </ol>
+        {!custom && (
+          <button type="button" className="cs-custom" onClick={() => setAsking(true)}>{tr("Customize my selection")}</button>
+        )}
       </div>
 
-      {have.length > 0 && canNew && (
+      {!custom && sameType.length > 0 && canNew && (
         <div className="cs-choice" role="group" aria-label={tr("Which consultant")}>
-          <button type="button" className="cs-pill" aria-pressed={reuse !== null} onClick={() => setReuseId(have[0].id)}>
-            {tr("Use {name}", { name: have[0].name })}
+          <button type="button" className="cs-pill" aria-pressed={reuse !== null} onClick={() => onPick(sameType[0].id)}>
+            {tr("Use {name}", { name: sameType[0].name })}
           </button>
-          <button type="button" className="cs-pill" aria-pressed={reuse === null} onClick={() => setReuseId(null)}>
+          <button type="button" className="cs-pill" aria-pressed={reuse === null} onClick={() => onPick(null)}>
             {tr("A new consultant with a different toolset")}
           </button>
         </div>
       )}
-      {stuck && <p className="cs-note">{tr("Your plan has no room for another consultant of this type. Archive one in the Agent Dashboard.")}</p>}
+
+      {full && (
+        <div className="cs-full">
+          <p className="cs-note">{tr("Your plan has room for {n} consultants, and all are taken. One of them can take this project:", { n: String(account.maxAgents) })}</p>
+          <ul className="cs-team">
+            {team.slice(0, 6).map(a => (
+              <li key={a.id}>
+                <button type="button" className="cs-team-btn" onClick={() => onPick(a.id)}>
+                  <AgentMascot role="consultant" size={30} level={levels[a.id] || 1} agentId={a.id} />
+                  <span><b>{a.name}</b><small>{a.tagline}</small></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="cs-note">{tr("Or archive one in the Agent Dashboard to make room.")}</p>
+        </div>
+      )}
       {error && <ErrorLine text={error} />}
 
-      <button type="button" className="cs-start" disabled={starting || stuck} onClick={onStart}>
+      <button type="button" className="cs-start" disabled={starting || full || (!!custom && custom.methods.size === 0)} onClick={onStart}>
         {starting ? <span className="spinner" aria-hidden="true" /> : <>{tr("Start")}<IconArrow size={16} /></>}
       </button>
+
+      {asking && (
+        <ConfirmDialog
+          title={tr("Choose for yourself?")}
+          body={tr("Your consultant picked these methods for what you wrote. If you change them, the plan may fit your project less well.")}
+          confirmLabel={tr("Yes, I know what I'm doing")}
+          onConfirm={() => { setAsking(false); onCustomize(); }}
+          onCancel={() => setAsking(false)} />
+      )}
     </div>
   );
 }
+
 
 /**
  * The Cockpit's Methods view before there is a project. Waiting for the first
  * prompt (and reading along while it is typed), choosing, then the methods of
  * the chosen consultant with their first draft filling in.
  */
-function MethodsView({ phase, prompt, plan, draft }: { phase: Phase; prompt: string; plan: StartPlan | null; draft: DraftState | null }) {
+function MethodsView({ phase, prompt, plan, kind, known, draft }: { phase: Phase; prompt: string; plan: StartPlan | null; kind: string | null; known: string | null; draft: DraftState | null }) {
   const tr = useT();
-  if (plan && (phase === "chosen" || phase === "starting")) {
-    const stations = deliverableFor("consultant", plan.kind).stations.slice(0, 12);
-    const text = new Map((draft?.kind === plan.kind ? draft.drafts : []).map(d => [d.label, d.text]));
-    const pending = draft?.kind === plan.kind && draft.status === "pending";
+  if (plan && kind && (phase === "chosen" || phase === "starting")) {
+    const stations = deliverableFor("consultant", kind).stations.slice(0, 12);
+    const text = new Map((draft?.kind === kind ? draft.drafts : []).map(d => [d.label, d.text]));
+    const pending = draft?.kind === kind && draft.status === "pending";
     return (
       <div className="cp-page">
         <div className="cp-hello">
           <AgentMascot role="consultant" size={44} state={pending ? "thinking" : "idle"} />
-          <p className="cp-bubble">{tr("This is your new consultant. Over time it specializes and gets to know you.")}</p>
+          <p className="cp-bubble">{known
+            ? tr("{name} already knows you. These are its methods for this project.", { name: known })
+            : tr("This is your new consultant. Over time it specializes and gets to know you.")}</p>
         </div>
         <div className="cp-list-head">
           <h2 className="cp-title">{tr("Consulting Methods")}</h2>
@@ -694,4 +817,119 @@ function keepPrompt(text: string): void {
     if (text.trim()) window.localStorage.setItem(PROMPT_KEY, text.slice(0, MAX));
     else window.localStorage.removeItem(PROMPT_KEY);
   } catch { /* storage blocked: nothing kept */ }
+}
+
+/**
+ * Quick start, one question at a time (Tudor, 2026-12-02: "like Duolingo").
+ * The consultant asks in its bubble, a tap answers and moves on by itself,
+ * the bar on top fills; your own words work too. At the end the prompt is
+ * written from the answers and Run goes at once — about twenty seconds
+ * instead of an interview (Patryk: very fast, very good).
+ */
+function QuickStart({ onDone, onCancel, onProgress }: { onDone: (prompt: string) => void; onCancel: () => void; onProgress?: (prompt: string) => void }) {
+  const tr = useT();
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState<QuickAnswers>({});
+  const [own, setOwn] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const ownRef = useRef<HTMLInputElement>(null);
+  const q = QUICK_QUESTIONS[step];
+  const last = step === QUICK_QUESTIONS.length - 1;
+  const done = step >= QUICK_QUESTIONS.length;
+
+  // The typed question takes the keyboard at once; the others answer to 1-5,
+  // like the app this borrows from — unless you are typing your own words.
+  useEffect(() => { if (q?.typed) ownRef.current?.focus(); }, [q]);
+  const tapRef = useRef<(c: string) => void>(() => {});
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!q || q.typed || (e.target as HTMLElement | null)?.tagName === "INPUT") return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= q.choices.length) tapRef.current(tr(q.choices[n - 1]));
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [q, tr]);
+
+  function next(answer: string | null) {
+    const value = answer?.trim() || "";
+    const all = { ...answers, ...(q && value ? { [q.id]: value } : {}) };
+    setAnswers(all);
+    setOwn("");
+    setPicked(null);
+    setStep(s => s + 1);
+  }
+  /** A tap: the choice lights up for a moment, then the next question comes. */
+  function tap(choice: string) {
+    if (picked) return;
+    setPicked(choice);
+    window.setTimeout(() => next(choice), 260);
+  }
+
+  useEffect(() => { tapRef.current = tap; });
+  const prompt = composeQuick(answers, tr);
+  // The Cockpit reads along, answer by answer.
+  useEffect(() => { onProgress?.(prompt); }, [prompt, onProgress]);
+  const count = Math.min(step, QUICK_QUESTIONS.length);
+  return (
+    <div className="qs">
+      <div className="qs-top">
+        <button type="button" className="qs-x" onClick={onCancel} aria-label={tr("Close the quick questions")}><IconX size={15} /></button>
+        <div className="qs-bar" role="progressbar" aria-valuemin={0} aria-valuemax={QUICK_QUESTIONS.length} aria-valuenow={count}>
+          <span style={{ width: `${(count / QUICK_QUESTIONS.length) * 100}%` }} />
+        </div>
+        <span className="qs-n">{tr("{n} of {total}", { n: String(Math.min(step + 1, QUICK_QUESTIONS.length)), total: String(QUICK_QUESTIONS.length) })}</span>
+      </div>
+
+      {!done ? (
+        <div className="qs-body" key={q.id}>
+          <div className="qs-ask">
+            <AgentMascot role="consultant" size={64} attentive />
+            <p className="qs-bubble">{tr(q.ask)}</p>
+          </div>
+
+          <div className={`qs-choices${q.typed ? " is-examples" : ""}`}>
+            {q.choices.map((c, i) => (
+              <button key={c} type="button" className="qs-choice" data-picked={picked === tr(c) || undefined}
+                onClick={() => q.typed ? setOwn(tr(c)) : tap(tr(c))}>
+                {!q.typed && <kbd aria-hidden="true">{i + 1}</kbd>}{tr(c)}
+              </button>
+            ))}
+          </div>
+
+          <form className="qs-own" onSubmit={e => { e.preventDefault(); if (own.trim()) next(own); }}>
+            <input ref={ownRef} value={own} onChange={e => setOwn(e.target.value)} maxLength={300}
+              placeholder={q.typed ? tr("Type it here…") : tr("Or in your own words…")} aria-label={tr(q.ask)} />
+            <div className="qs-actions">
+              {step > 0 && (
+                <button type="button" className="qs-back" onClick={() => { setStep(s => s - 1); setOwn(""); setPicked(null); }}>
+                  <IconBack size={13} />{tr("Back")}
+                </button>
+              )}
+              {!q.typed && <button type="button" className="qs-skip" onClick={() => next(null)}>{tr("Skip")}</button>}
+              <button type="submit" className="qs-next" disabled={q.typed ? !own.trim() : !own.trim()}>
+                {last ? tr("Finish") : tr("Continue")}<IconArrow size={14} />
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <div className="qs-body qs-done">
+          <div className="qs-ask">
+            <AgentMascot role="consultant" size={64} mood="pleased" />
+            <p className="qs-bubble">{tr("Got it. That is all I need to choose your consultant and draft every method.")}</p>
+          </div>
+          <pre className="qs-prompt">{prompt}</pre>
+          <div className="qs-actions">
+            <button type="button" className="qs-back" onClick={() => setStep(QUICK_QUESTIONS.length - 1)}>
+              <IconBack size={13} />{tr("Back")}
+            </button>
+            <button type="button" className="qs-go" disabled={!prompt} onClick={() => onDone(prompt)}>
+              {tr("Find my consultant")}<IconArrow size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
