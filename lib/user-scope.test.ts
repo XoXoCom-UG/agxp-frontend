@@ -17,5 +17,5 @@ test("data with no recorded owner is not handed to whoever signs in next", () =>
 });
 
 test("the project name, the levels, the method drafts and the two tour flags are the user-bound ones", () => {
-  assert.deepEqual([...USER_BOUND_KEYS].sort(), ["agxp.chat-tour", "agxp.last-project", "agxp.mascot-replies", "agxp.method-drafts", "agxp.tour"]);
+  assert.deepEqual([...USER_BOUND_KEYS].sort(), ["agxp.chat-tour", "agxp.command-draft", "agxp.last-project", "agxp.mascot-replies", "agxp.method-drafts", "agxp.tour"]);
 });

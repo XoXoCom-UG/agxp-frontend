@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@/lib/agents";
 import { holdsSlot } from "@/lib/agent-types";
 import { useEntitlement } from "@/lib/entitlement";
 import { PROMPT_TEMPLATES, templateText, caretFor, nextField, firstEmptyField, cleanPrompt, type PromptTemplate } from "@/lib/prompt-templates";
 import { SUCCESS_EXAMPLES, type SuccessExample } from "@/lib/success-examples";
+import { signalsOf, nextMissing, SIGNALS, type SignalId } from "@/lib/command-signals";
 import { requestStartPlan, requestMethodDraft, existingFor, templateById, StartError } from "@/lib/start-flow";
 import type { DraftState } from "@/lib/method-draft";
 import type { StartPlan } from "@/lib/start-plan";
@@ -59,9 +60,26 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   const prompt = cleanPrompt(text);
   const busy = phase !== "write";
   const ready = prompt.length > 0 && text.length <= MAX && !busy;
-
-  // Where the caret goes after a list or an example is written in.
+  // Where the caret goes after a list, an example or a restored command is written in.
   const caretAt = useRef<number | null>(null);
+
+  // What was typed survives a reload or a wander to History and back: kept in
+  // this browser for this account (lib/user-scope.ts drops it on sign-out),
+  // read after mount so the server render stays the same, gone once Run opened the project.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    const kept = readCommand();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (kept) { caretAt.current = kept.length; setText(kept); }
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    const t = window.setTimeout(() => keepCommand(text), 400);
+    return () => window.clearTimeout(t);
+  }, [text]);
+
   useEffect(() => {
     const el = areaRef.current;
     if (caretAt.current === null || !el) return;
@@ -127,6 +145,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
       beginDraft(prompt, chosen.kind);
       setPhase("starting");
       await onActivate({ prompt, plan: chosen, reuse });
+      keepCommand("");
     } catch (e) {
       draftRun.current++;
       onDraft?.(null);
@@ -231,7 +250,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
             {page === "prompts" ? <CommandPrompts onUse={pickList} />
               : page === "support" ? <ConsultantSupport />
                 : page === "examples" ? <Examples onUse={pickExample} />
-                  : phase === "write" ? <Invitation /> : <Progress plan={plan} />}
+                  : phase === "write" ? <Invitation command={prompt} /> : <Progress plan={plan} />}
           </div>
         </section>
       </div>
@@ -239,13 +258,64 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   );
 }
 
-/** Before the first command: the one sentence of the mockup, on the grey screen. */
-function Invitation() {
+/**
+ * The grey screen of the mockup. Empty, its one sentence; once something is
+ * typed, what the Architekt can already read from it — live, on every key —
+ * and the one thing worth adding next. A nudge, never a gate: Run works with anything.
+ */
+function Invitation({ command }: { command: string }) {
   const tr = useT();
+  const found = useMemo(() => signalsOf(command), [command]);
+  const label: Record<SignalId, string> = {
+    goal: tr("Goal"),
+    people: tr("Who is involved"),
+    timeline: tr("Timeline"),
+    today: tr("How it works today"),
+    scale: tr("Size and numbers"),
+  };
+  const hint: Record<SignalId, string> = {
+    goal: tr("Say what you want to achieve."),
+    people: tr("Say who is involved or affected."),
+    timeline: tr("Say by when it should be done."),
+    today: tr("Say how it works today."),
+    scale: tr("Add a number: people, shops, budget."),
+  };
+  if (!command) {
+    return (
+      <div className="cp-screen">
+        <p className="cp-screen-t">{tr("Use the Command Box to generate Plan")}</p>
+        <p className="cp-screen-s">{tr("Your personal AI consultant is chosen from it, and every consulting method is drafted here.")}</p>
+      </div>
+    );
+  }
+  const count = SIGNALS.filter(id => found[id]).length;
+  const missing = nextMissing(found);
   return (
-    <div className="cp-screen">
-      <p className="cp-screen-t">{tr("Use the Command Box to generate Plan")}</p>
-      <p className="cp-screen-s">{tr("Your personal AI consultant is chosen from it, and every consulting method is drafted here.")}</p>
+    <div className="cp-screen is-reading">
+      <div className="cp-know">
+        <div className="cp-know-head">
+          <span className="cp-know-t">{tr("What the Architekt knows")}</span>
+          <span className="cp-know-n">{tr("{n} of {total}", { n: String(count), total: String(SIGNALS.length) })}</span>
+        </div>
+        <div className="cp-meter" role="meter" aria-valuemin={0} aria-valuemax={SIGNALS.length} aria-valuenow={count}
+          aria-label={tr("What the Architekt knows")}>
+          {SIGNALS.map(id => <span key={id} className={found[id] ? "on" : ""} />)}
+        </div>
+        <ul className="cp-know-list">
+          {SIGNALS.map(id => (
+            <li key={id} className={found[id] ? "is-on" : ""}>
+              <span className="cp-know-dot" aria-hidden="true">{found[id] && <IconCheck size={11} />}</span>
+              <span className="cp-know-l">{label[id]}</span>
+              <span className="visually-hidden">{found[id] ? tr("mentioned") : tr("not mentioned yet")}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="cp-know-next" aria-live="polite">
+          {missing
+            ? <><b>{hint[missing]}</b> {tr("Run works anyway; more detail means better methods and fewer questions.")}</>
+            : <b>{tr("Everything a consultant asks first is there. Press Run.")}</b>}
+        </p>
+      </div>
     </div>
   );
 }
@@ -278,6 +348,18 @@ function Progress({ plan }: { plan: StartPlan | null }) {
           </li>
         ))}
       </ol>
+      {/* The methods this project gets, the moment they are known: they arrive
+          one after the other, then the project opens with each one drafted. */}
+      {plan && plan.methods.length > 0 && (
+        <div className="cp-picked">
+          <span className="cp-picked-t">{tr("Your consulting methods")}</span>
+          <ul>
+            {plan.methods.map((m, i) => (
+              <li key={m} style={{ "--i": i } as React.CSSProperties}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -379,3 +461,15 @@ function canCreate(kind: string, agents: Agent[], perType: number, maxAgents: nu
   return mine < perType && active.length < maxAgents;
 }
 
+
+/** The command being written, kept in this browser. Never throws: blocked storage just keeps nothing. */
+const COMMAND_KEY = "agxp.command-draft";
+function readCommand(): string {
+  try { return window.localStorage.getItem(COMMAND_KEY) ?? ""; } catch { return ""; }
+}
+function keepCommand(text: string): void {
+  try {
+    if (text.trim()) window.localStorage.setItem(COMMAND_KEY, text.slice(0, MAX));
+    else window.localStorage.removeItem(COMMAND_KEY);
+  } catch { /* storage blocked: nothing kept */ }
+}

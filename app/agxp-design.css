@@ -9627,6 +9627,63 @@ html.light .cp-screen{ background:#F1F2F4; border-color:rgba(0,0,0,0.10); }
 @media (hover:hover) and (pointer:fine){ .cp-ask:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); } }
 .seam.is-static{ cursor:default; }
 
+/* What the Architekt knows: the grey screen reads along while you type. */
+.cp-screen.is-reading{ align-items:stretch; text-align:left; }
+.cp-know{ width:min(440px, 100%); margin:0 auto; display:flex; flex-direction:column; gap:var(--sp-4); }
+.cp-know-head{ display:flex; align-items:baseline; justify-content:space-between; gap:var(--sp-3); }
+.cp-know-t{ font-size:var(--text-xl); font-weight:600; letter-spacing:-0.014em; color:var(--foreground); }
+.cp-know-n{ font-size:var(--text-sm); font-weight:500; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+.cp-meter{ display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; }
+.cp-meter > span{
+  height:6px; border-radius:3px; background:color-mix(in srgb, var(--foreground) 10%, transparent);
+  transition:background-color 260ms var(--ease-out);
+}
+.cp-meter > span.on{ background:var(--foreground); }
+.cp-know-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.cp-know-list li{
+  display:flex; align-items:center; gap:var(--sp-3); padding:10px 0;
+  border-bottom:1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  color:var(--muted-foreground); transition:color 200ms var(--ease-out);
+}
+.cp-know-list li:last-child{ border-bottom:0; }
+.cp-know-list li.is-on{ color:var(--foreground); }
+.cp-know-dot{
+  flex:none; width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+  border:1.5px dashed color-mix(in srgb, var(--foreground) 26%, transparent);
+  transition:background-color 220ms var(--ease-out), border-color 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+.cp-know-list li.is-on .cp-know-dot{ color:var(--background); background:var(--foreground); border:1.5px solid var(--foreground); animation:cpPop 320ms var(--ease-out); }
+@keyframes cpPop{ 0%{ transform:scale(.6); } 60%{ transform:scale(1.12); } 100%{ transform:scale(1); } }
+.cp-know-l{ font-size:var(--text-base); font-weight:500; }
+.cp-know-next{ margin:var(--sp-2) 0 0; font-size:var(--text-sm); line-height:1.55; color:var(--muted-foreground); text-wrap:pretty; }
+.cp-know-next b{ font-weight:600; color:var(--foreground); }
+
+/* After Run: the methods this project gets, arriving one by one. */
+.cp-picked{ display:flex; flex-direction:column; gap:var(--sp-3); }
+.cp-picked-t{ font-size:var(--text-2xs); font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted-foreground); }
+.cp-picked ul{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+.cp-picked li{
+  padding:6px 11px; font-size:var(--text-sm); color:var(--foreground);
+  border:1px solid var(--border); border-radius:999px; background:var(--card);
+  animation:cpArrive 420ms var(--ease-out) both; animation-delay:calc(var(--i) * 90ms);
+}
+@keyframes cpArrive{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+
+/* The start screen comes in once, quietly: the pad first, the Architekt just after. */
+.start-ws > .slot{ animation:swIn 480ms var(--ease-out) both; }
+.start-ws > .slot[data-role="coach"]{ animation-delay:80ms; }
+.start-ws .pp-tile{ animation:swIn 420ms var(--ease-out) both; }
+.start-ws .pp-tile:nth-child(1){ animation-delay:160ms; }
+.start-ws .pp-tile:nth-child(2){ animation-delay:210ms; }
+.start-ws .pp-tile:nth-child(3){ animation-delay:260ms; }
+@keyframes swIn{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+/* A tile's page and the grey screen swap without a jump. */
+.cp-body > *{ animation:swFade 220ms var(--ease-out) both; }
+@keyframes swFade{ from{ opacity:0; } to{ opacity:1; } }
+@media (prefers-reduced-motion:reduce){
+  .start-ws > .slot, .start-ws .pp-tile, .cp-body > *, .cp-picked li, .cp-know-list li.is-on .cp-know-dot{ animation:none; }
+}
+
 @media (max-width:1000px){
   .cp-to-pad{
     display:inline-flex; align-items:center; gap:6px; margin-right:var(--sp-2); padding:6px 0;
