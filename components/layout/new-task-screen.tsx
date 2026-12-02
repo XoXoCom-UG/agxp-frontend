@@ -615,7 +615,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           /* The start screen (meeting 2026-11-27): the landing on the left —
              one question, one empty field, three buttons and Run — and the
              Cockpit on the right, larger, guiding until the first prompt. */
-          <StartWorkspace agents={agents} onActivate={handleActivate} onDraft={setDraft} />
+          <StartWorkspace agents={agents} onActivate={handleActivate} onDraft={setDraft} draft={draft} />
         ) : !started ? (
           <main id="main-content" tabIndex={-1} className="workspace setup">
             <h1 className="visually-hidden">{project?.name && project.name !== "New Project" ? project.name : tr("New task")}</h1>

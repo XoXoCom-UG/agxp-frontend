@@ -62,8 +62,8 @@ export function HomeScreen({ onNew }: { onNew: () => void }) {
     <section className="home" aria-labelledby="home-title">
       <AgentHero
         kicker="AgentiX Projects"
-        title={<h1 id="home-title" className="home-title">{t("AI Project Architekt")}<br /><span>{t("Achieve any software goal.")}</span></h1>}
-        lede={t("Optimize your project to the max. Say what it needs, and your consultant drafts every consulting method for it at once.")}
+        title={<h1 id="home-title" className="home-title">{t("Your AI consultant.")}<br /><span>{t("Tailored methods.")}</span></h1>}
+        lede={t("Say what your project needs. Your consultant drafts every consulting method for it at once.")}
         team={team}
       >
         <button className="home-start" onClick={onNew}>
