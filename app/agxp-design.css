@@ -9852,3 +9852,60 @@ html.light .agx-board-grid .agx-card{ background:#F6F7F9; }
 /* Light theme: the Prompt Pad's panel a shade off-white, so the white sheet stands out from it. */
 html.light .panel.pp{ background:#F5F6F8; }
 html.light .panel.pp .pp-side-btn{ background:#fff; }
+
+/* =============================================================================
+   CLEANER (2026-12-02, Tudor: "mai frumos si mai clean tot")
+   One kind of tab everywhere — underlined, neutral, no blue — and fewer boxes
+   on the start screen: the buttons beside the sheet are plain rows, the empty
+   methods list in the Cockpit has no frame.
+   ============================================================================= */
+.rt-tab[aria-pressed="true"]{ border-bottom-color:var(--foreground); }
+
+/* The Cockpit's three views as the same underlined tabs as "Prompt Pad | Consultant". */
+.cp-head{ align-items:flex-end; }
+.cp-head .sw-name{ align-self:center; }
+.cp-nav{ margin-left:auto; padding:0; gap:var(--sp-5); background:none; border-radius:0; }
+.cp-nav-btn{
+  height:52px; margin-bottom:-1px; padding:0 2px; border-radius:0;
+  font-weight:600; border-bottom:2px solid transparent; background:none;
+}
+.cp-nav-btn[aria-pressed="true"]{ color:var(--foreground); background:none; box-shadow:none; border-bottom-color:var(--foreground); }
+html.light .cp-nav-btn[aria-pressed="true"]{ background:none; box-shadow:none; }
+
+/* The buttons beside the sheet: rows, not cards. */
+.pp-side{ gap:0; border:1px solid var(--border); border-radius:14px; overflow:hidden; align-self:start; }
+.pp-side-btn{
+  min-height:0; flex-direction:row; align-items:flex-start; justify-content:flex-start; gap:12px;
+  padding:14px 16px; border:0; border-radius:0; background:none; box-shadow:none;
+  border-bottom:1px solid var(--border);
+}
+.pp-side-btn:last-child{ border-bottom:0; }
+html.light .pp-side{ background:#fff; border-color:rgba(0,0,0,.10); }
+html.light .pp-side-btn{ background:none; }
+html.light .panel.pp .pp-side-btn{ background:none; }
+.pp-side-ic{ width:auto; height:auto; margin-top:1px; background:none; color:var(--muted-foreground); }
+.pp-side-btn:active{ transform:none; background:color-mix(in srgb, var(--foreground) 5%, transparent); }
+@media (hover:hover) and (pointer:fine){ .pp-side-btn:hover{ border-color:var(--border); background:color-mix(in srgb, var(--foreground) 4%, transparent); } }
+.pp-side-btn[aria-pressed="true"]{ box-shadow:none; border-color:var(--border); background:color-mix(in srgb, var(--foreground) 7%, transparent); }
+.pp-side-btn[aria-pressed="true"] .pp-side-ic{ color:var(--foreground); background:none; }
+@container (max-width:460px){
+  .pp-side{ flex-direction:row; }
+  .pp-side-btn{ flex:1 1 0; border-bottom:0; border-right:1px solid var(--border); padding:12px; }
+  .pp-side-btn:last-child{ border-right:0; }
+}
+
+/* The empty methods list: rows only. */
+.cp-ghost{ border:0; padding:0; margin-top:var(--sp-6); gap:12px; width:min(320px, 100%); }
+.cp-ghost-head{ padding-bottom:8px; }
+.cp-ghost-head i{ display:none; }
+.pp-work{ grid-template-columns:minmax(0, 1fr) 212px; }
+@container (max-width:460px){
+  .pp-work{ grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(240px, 1fr) auto; }
+  .pp-side{ align-self:stretch; }
+}
+@container (max-width:460px){
+  .pp-side{ flex-direction:column; }
+  .pp-side-btn{ flex:0 0 auto; border-right:0; border-bottom:1px solid var(--border); padding:12px 14px; font-size:var(--text-sm); }
+  .pp-side-btn:last-child{ border-bottom:0; }
+  .pp-side-t small{ display:block; }
+}
