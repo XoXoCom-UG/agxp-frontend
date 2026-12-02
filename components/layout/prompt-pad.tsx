@@ -13,7 +13,7 @@ import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
 import { useT } from "@/lib/language";
 import { AgentMascot } from "@/components/layout/agent-mascot";
-import { IconAlert, IconArrow, IconBack, IconCheck, IconList, IconSpark, IconUsers, IconX } from "@/components/layout/agxp-icons";
+import { IconAlert, IconArrow, IconBack, IconChart, IconCheck, IconList, IconUsers, IconX } from "@/components/layout/agxp-icons";
 
 /** What the screen needs to put the team into the project. */
 export interface Activation { prompt: string; plan: StartPlan; reuse: Agent | null }
@@ -157,7 +157,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   const tiles: { id: Page; label: string; icon: React.ReactNode }[] = [
     { id: "prompts", label: tr("Command Prompts"), icon: <IconList size={18} /> },
     { id: "support", label: tr("Consultant Support"), icon: <IconUsers size={18} /> },
-    { id: "examples", label: tr("Success Examples"), icon: <IconSpark size={18} /> },
+    { id: "examples", label: tr("Success Examples"), icon: <IconChart size={18} /> },
   ];
   const pageTitle: Record<Page, string> = {
     home: tr("AI Project Architekt"),
@@ -169,7 +169,15 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   return (
     <main id="main-content" tabIndex={-1} className="workspace start-ws"
       data-active={pane === "pad" ? "consultant" : "coach"} data-coach="split">
-      <h1 className="visually-hidden">{tr("AI Project Architekt")}</h1>
+      {/* The mockup's headline, over both panels: the product and its promise. */}
+      <header className="sw-hero">
+        <h1 className="sw-hero-t">{tr("AI Project Architekt")}</h1>
+        <p className="sw-hero-s">
+          <span>{tr("Achieve any Software Goal")}</span>
+          <span className="sw-hero-dot" aria-hidden="true" />
+          <span>{tr("Optimize your Project to max")}</span>
+        </p>
+      </header>
 
       <div className="slot" data-role="consultant" style={{ flexGrow: 1 }}>
         <section className="panel pp" aria-labelledby="pp-title">
@@ -181,6 +189,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
               <textarea id="pp-area" ref={areaRef} className="pp-area" value={text} maxLength={MAX}
                 readOnly={busy} spellCheck autoFocus
                 aria-labelledby="pp-title" placeholder={tr("Type commands")}
+                data-empty={!text || undefined}
                 onChange={e => setText(e.target.value)}
                 onClick={e => {
                   // A click on a list line's label lands where its answer goes.
@@ -197,6 +206,14 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
                     if (at !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(at, at); }
                   }
                 }} />
+              {/* "Type commands" with a caret that waits, where the mockup has it.
+                  Drawn over the field (the real placeholder stays for screen
+                  readers, hidden by CSS); gone at the first key. */}
+              {!text && (
+                <span className="pp-ghost" aria-hidden="true">
+                  {tr("Type commands")}<span className="pp-caret" />
+                </span>
+              )}
               <div className="pp-box-foot">
                 <span className="pp-keys">
                   {text.length > MAX * 0.8
@@ -285,6 +302,17 @@ function Invitation({ command }: { command: string }) {
       <div className="cp-screen">
         <p className="cp-screen-t">{tr("Use the Command Box to generate Plan")}</p>
         <p className="cp-screen-s">{tr("Your personal AI consultant is chosen from it, and every consulting method is drafted here.")}</p>
+        {/* What the plan will look like: the Cockpit's own list, still empty, so
+            the screen already shows what it is for (the mockup's second frame). */}
+        <div className="cp-plan" aria-hidden="true">
+          <div className="cp-plan-head"><span className="cp-plan-bar w40" /><span className="cp-plan-pill" /></div>
+          {[64, 48, 72, 40, 56, 44].map((w, i) => (
+            <div key={i} className="cp-plan-row" style={{ "--w": `${w}%`, "--i": i } as React.CSSProperties}>
+              <span className="cp-plan-node" />
+              <span className="cp-plan-lines"><span className="cp-plan-bar" /><span className="cp-plan-bar sub" /></span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

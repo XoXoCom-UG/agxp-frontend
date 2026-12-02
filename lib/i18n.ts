@@ -41,6 +41,8 @@ export const DE: Record<string, string> = {
   "Start a new chat": "Neuen Chat starten",
   // Home, landing and login since 2026-11-27 (Patryk: not "two agents" any more)
   "Achieve any software goal.": "Erreiche jedes Software-Ziel.",
+  "Achieve any Software Goal": "Erreiche jedes Software-Ziel",
+  "Optimize your Project to max": "Hol das Maximum aus deinem Projekt",
   "Optimize your project to the max. Say what it needs, and your consultant drafts every consulting method for it at once.":
     "Hol das Maximum aus deinem Projekt. Sag, was es braucht, und dein Consultant entwirft sofort jede Consulting-Methode dafür.",
   "Your AI consultant.": "Dein KI-Consultant.",
