@@ -9424,128 +9424,118 @@ html.light .td-card{ background:linear-gradient(180deg, rgba(255,255,255,0.72), 
 
 
 /* =============================================================================
-   START SCREEN (meeting 2026-11-27, on Ana's Prompt Pad of 2026-11-20)
-   Left, the landing: a question, one big empty field, three buttons and Run.
-   Right, the Cockpit, the larger side: a guide, or the page of whichever
-   button was pressed. Patryk: very lean, "keine leuchtenden Gimmicks" —
-   flat surfaces, hairlines, one solid button.
+   START SCREEN — Patryk's mockup "XoXoCom Strategy Hub" (2026-12-02), on Ana's
+   Prompt Pad (2026-11-20) and the meeting of 2026-11-27.
+   Left the Command Pad: a black box to type into and three tiles under it.
+   Right the AI Project Architekt: a grey screen with one sentence until the
+   first command, a tile's page when one is pressed. Flat, no glow: the black
+   box is the one strong thing on the screen, in the light theme too.
    ============================================================================= */
-.panel.pp{
+.panel.pp, .panel.cp{
   overflow:hidden; background:var(--card); border:1px solid var(--border);
-  backdrop-filter:none; -webkit-backdrop-filter:none;
+  backdrop-filter:none; -webkit-backdrop-filter:none; display:flex; flex-direction:column;
 }
-html.light .panel.pp{ border-color:rgba(0,0,0,0.07); }
+html.light .panel.pp, html.light .panel.cp{ border-color:rgba(0,0,0,0.08); }
 .panel.pp::before, .panel.pp::after{ display:none; }
+
+/* Both panels carry their name in the same place, like the mockup's two labels. */
+.sw-head{
+  flex:none; display:flex; align-items:center; gap:var(--sp-3); min-height:56px;
+  padding:0 var(--sp-6); border-bottom:1px solid var(--border);
+}
+.sw-title{ margin:0; font-size:var(--text-base); font-weight:600; letter-spacing:-0.005em; color:var(--foreground); }
+
 .pp-col{
   flex:1 1 auto; min-height:0; box-sizing:border-box; width:100%;
   display:flex; flex-direction:column; gap:var(--sp-4);
-  padding:clamp(24px, 5vh, 56px) clamp(20px, 3.2vw, 48px) clamp(20px, 3.2vw, 40px);
+  padding:var(--sp-6) clamp(20px, 3vw, 40px) clamp(20px, 3vw, 36px);
 }
-.pp-ask{
-  display:block; margin:0; font-size:clamp(24px, 2.3vw, 34px); font-weight:600; line-height:1.15;
-  letter-spacing:-0.022em; color:var(--foreground); text-wrap:balance;
-}
-.pp-hint{ margin:-4px 0 var(--sp-2); max-width:56ch; font-size:var(--text-base); line-height:1.55; color:var(--muted-foreground); text-wrap:pretty; }
 
-/* The field: one card holding the text and, along its foot, everything you can
-   do with it. Empty on purpose — the question is above it. */
-.pp-field{
-  position:relative; flex:1 1 auto; min-height:240px; display:flex; flex-direction:column;
-  background:color-mix(in srgb, var(--foreground) 3.5%, var(--card));
-  border:1px solid var(--border); border-radius:18px;
-  box-shadow:0 1px 0 color-mix(in srgb, var(--foreground) 4%, transparent) inset;
-  transition:border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+/* The black box. Black in both themes — it is the Command Pad. */
+.pp-box{
+  --box:#0B0B0C; --box-fg:#F4F4F5; --box-mute:#8B8B93; --box-line:rgba(255,255,255,.09);
+  position:relative; flex:1 1 auto; min-height:260px; display:flex; flex-direction:column;
+  background:var(--box); color:var(--box-fg);
+  border:1px solid rgba(255,255,255,.07); border-radius:16px;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 12px 32px -18px rgba(0,0,0,.6);
+  transition:border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
 }
-.pp-field:focus-within{
-  border-color:color-mix(in srgb, var(--foreground) 28%, transparent);
-  background:color-mix(in srgb, var(--foreground) 2%, var(--card));
-  box-shadow:0 0 0 4px color-mix(in srgb, var(--foreground) 5%, transparent);
-}
-html.light .pp-field{ background:#FBFBFC; border-color:rgba(0,0,0,0.09); box-shadow:0 1px 2px rgba(16,24,40,.04); }
-html.light .pp-field:focus-within{ background:#fff; border-color:rgba(0,0,0,0.22); box-shadow:0 0 0 4px rgba(0,0,0,0.04); }
-.pp-field[data-busy]{ opacity:.6; }
+html.light .pp-box{ border-color:#0B0B0C; box-shadow:0 14px 34px -20px rgba(16,24,40,.45); }
+.pp-box:focus-within{ border-color:rgba(255,255,255,.22); }
+html.light .pp-box:focus-within{ box-shadow:0 0 0 4px rgba(11,11,12,.10), 0 14px 34px -20px rgba(16,24,40,.45); }
+.pp-box[data-busy]{ opacity:.7; }
 .pp-area{
   flex:1; width:100%; min-height:0; box-sizing:border-box; resize:none;
-  padding:clamp(18px, 2vw, 26px) clamp(18px, 2vw, 28px) var(--sp-3);
-  font:inherit; font-size:var(--text-lg); line-height:1.7; color:var(--foreground);
+  padding:clamp(18px, 2vw, 26px) clamp(18px, 2vw, 28px) var(--sp-2);
+  font:inherit; font-size:var(--text-lg); line-height:1.7; color:var(--box-fg);
   background:none; border:0; outline:0; box-shadow:none; overflow-y:auto; tab-size:4;
-  caret-color:var(--foreground);
+  caret-color:var(--box-fg);
 }
-.pp-field .pp-area:focus, .pp-field .pp-area:focus-visible{ outline:0; box-shadow:none; }
-/* The field's own border shows focus; the app's blue ring would draw a second frame. */
-
-.pp-bar{
-  flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2);
-  padding:var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-  border-top:1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.pp-tools{ display:flex; flex-wrap:wrap; gap:2px; }
-.pp-tool{
-  display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 11px;
-  font:inherit; font-size:var(--text-sm); font-weight:500; white-space:nowrap;
-  color:var(--muted-foreground); background:none; border:0; border-radius:9px; cursor:pointer;
-  transition:color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 100ms var(--ease-out);
-}
-.pp-tool svg{ flex:none; opacity:.8; }
-.pp-tool:active{ transform:scale(0.97); }
-@media (hover:hover) and (pointer:fine){ .pp-tool:hover{ color:var(--foreground); background:color-mix(in srgb, var(--foreground) 6%, transparent); } }
-.pp-tool[aria-pressed="true"]{ color:var(--foreground); background:color-mix(in srgb, var(--foreground) 9%, transparent); }
-.pp-tool[aria-pressed="true"] svg{ opacity:1; }
+.pp-area::placeholder{ color:var(--box-mute); opacity:1; }
+.pp-area::selection{ background:rgba(255,255,255,.22); }
+/* The box's own border shows focus; the app's blue ring would draw a second frame. */
+.pp-box .pp-area:focus, .pp-box .pp-area:focus-visible{ outline:0; box-shadow:none; }
+.pp-box-foot{ flex:none; display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-2) var(--sp-2) clamp(18px, 2vw, 28px); }
+.pp-keys{ font-size:var(--text-2xs); color:var(--box-mute); font-variant-numeric:tabular-nums; }
+@media (hover:none){ .pp-keys{ visibility:hidden; } }
 .pp-run{
   margin-left:auto; display:inline-flex; align-items:center; justify-content:center; gap:8px;
-  height:40px; min-width:104px; padding:0 18px 0 20px;
+  height:40px; min-width:96px; padding:0 16px 0 20px;
   font:inherit; font-size:var(--text-sm); font-weight:600; white-space:nowrap;
-  color:var(--background); background:var(--foreground); border:0; border-radius:11px; cursor:pointer;
+  color:#0B0B0C; background:#F4F4F5; border:0; border-radius:11px; cursor:pointer;
   transition:opacity 150ms var(--ease-out), transform 100ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }
 .pp-run svg{ transition:transform 160ms var(--ease-out); }
-.pp-run .spinner{ width:14px; height:14px; border-color:color-mix(in srgb, var(--background) 35%, transparent); border-top-color:var(--background); }
+.pp-run .spinner{ width:14px; height:14px; border-color:rgba(11,11,12,.25); border-top-color:#0B0B0C; }
 .pp-run:active:not(:disabled){ transform:scale(0.97); }
-/* Nothing written yet: Run is there, but quiet, not a black slab that means nothing. */
-.pp-run:disabled{ color:var(--muted-foreground); background:color-mix(in srgb, var(--foreground) 7%, transparent); cursor:default; }
+.pp-run:disabled{ color:var(--box-mute); background:rgba(255,255,255,.07); cursor:default; }
+.pp-run:focus-visible{ outline:2px solid #F4F4F5; outline-offset:2px; }
 @media (hover:hover) and (pointer:fine){
-  .pp-run:hover:not(:disabled){ opacity:.9; }
+  .pp-run:hover:not(:disabled){ background:#fff; }
   .pp-run:hover:not(:disabled) svg{ transform:translateX(2px); }
 }
-.pp-keys{
-  margin:-6px 2px 0; display:flex; align-items:center; justify-content:flex-end; gap:5px; flex-wrap:wrap;
-  font-size:var(--text-2xs); color:var(--muted-foreground);
-}
-.pp-keys kbd{
-  font:inherit; font-size:10px; line-height:1; padding:3px 5px; border-radius:5px;
-  color:var(--secondary-foreground, var(--muted-foreground));
-  border:1px solid var(--border); background:color-mix(in srgb, var(--foreground) 3%, transparent);
-}
-.pp-keys-dot{ opacity:.5; padding:0 2px; }
-.pp-count{ font-variant-numeric:tabular-nums; }
-@media (hover:none), (max-width:640px){ .pp-keys{ display:none; } }
-.pp-error{ margin:0; }
-/* A narrow field keeps the bar on one line: the helps lose their icons first. */
-.pp-field{ container-type:inline-size; container-name:ppfield; }
-@container ppfield (max-width:600px){
-  .pp-tool{ padding:0 9px; font-size:13px; }
-  .pp-tool svg{ display:none; }
-  .pp-run{ min-width:0; padding:0 14px 0 16px; }
-}
-@container ppfield (max-width:430px){
-  .pp-tools{ width:100%; }
-  .pp-run{ width:100%; margin-left:0; }
-}
 
-/* --- The Cockpit before there is a project ----------------------------------- */
-.cp{ display:flex; flex-direction:column; }
-.cp-head{
-  flex:none; display:flex; align-items:flex-end; gap:var(--sp-4); min-height:52px;
-  padding:0 var(--sp-6); border-bottom:1px solid var(--border);
+/* The three tiles under the box. */
+.pp-tiles{ flex:none; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:var(--sp-3); }
+.pp-tile{
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:var(--sp-4);
+  min-height:88px; padding:var(--sp-4); text-align:left;
+  font:inherit; color:var(--foreground); cursor:pointer;
+  background:var(--card); border:1px solid var(--border); border-radius:14px;
+  transition:border-color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 100ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
+html.light .pp-tile{ background:#fff; border-color:rgba(0,0,0,0.10); box-shadow:0 1px 2px rgba(16,24,40,.04); }
+.pp-tile-ic{ display:grid; place-items:center; width:32px; height:32px; border-radius:9px; color:var(--foreground); background:color-mix(in srgb, var(--foreground) 7%, transparent); }
+.pp-tile-l{ font-size:var(--text-sm); font-weight:600; line-height:1.3; }
+.pp-tile:active{ transform:scale(0.98); }
+@media (hover:hover) and (pointer:fine){
+  .pp-tile:hover{ border-color:color-mix(in srgb, var(--foreground) 28%, transparent); }
+  html.light .pp-tile:hover{ border-color:rgba(0,0,0,0.24); }
+}
+.pp-tile[aria-pressed="true"]{ border-color:var(--foreground); box-shadow:0 0 0 1px var(--foreground) inset; }
+.pp-tile[aria-pressed="true"] .pp-tile-ic{ color:var(--background); background:var(--foreground); }
+.pp-error{ margin:0; }
+
+/* --- The AI Project Architekt (right) ------------------------------------------ */
 .cp-close{
-  margin:0 0 9px auto; width:28px; height:28px; display:grid; place-items:center;
+  margin-left:auto; width:30px; height:30px; display:grid; place-items:center;
   color:var(--muted-foreground); background:none; border:1px solid var(--border); border-radius:8px; cursor:pointer;
 }
 @media (hover:hover) and (pointer:fine){ .cp-close:hover{ color:var(--foreground); } }
-/* Only when one side is drawn at a time: the way back to the field. */
-.cp-to-field{ display:none; }
+/* Only when one side is drawn at a time: the way back to the box. */
+.cp-to-pad{ display:none; }
 .cp-body{ flex:1 1 0; min-height:0; overflow-y:auto; display:flex; flex-direction:column; }
+
+/* The grey screen of the mockup, with its one sentence. */
+.cp-screen{
+  flex:1; margin:var(--sp-5); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--sp-3);
+  padding:var(--sp-7) var(--sp-6); text-align:center; border-radius:14px;
+  background:color-mix(in srgb, var(--foreground) 4%, transparent);
+  border:1px dashed color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+html.light .cp-screen{ background:#F1F2F4; border-color:rgba(0,0,0,0.10); }
+.cp-screen-t{ margin:0; max-width:22ch; font-size:var(--text-2xl); font-weight:600; line-height:1.25; letter-spacing:-0.018em; color:var(--foreground); text-wrap:balance; }
+.cp-screen-s{ margin:0; max-width:40ch; font-size:var(--text-sm); line-height:1.55; color:var(--muted-foreground); text-wrap:pretty; }
 
 .cp-guide{
   margin:auto; width:min(520px, 100%); box-sizing:border-box;
@@ -9558,40 +9548,24 @@ html.light .pp-field:focus-within{ background:#fff; border-color:rgba(0,0,0,0.22
 .cp-step{ display:flex; align-items:flex-start; gap:var(--sp-4); padding:var(--sp-4) 0; border-bottom:1px solid var(--border); }
 .cp-node{
   flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center;
-  font-size:var(--text-xs); font-weight:600; font-variant-numeric:tabular-nums;
-  color:var(--muted-foreground); border:1px solid var(--border);
-  transition:background-color 200ms var(--ease-out), color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+  font-size:var(--text-xs); font-weight:600; color:var(--muted-foreground); border:1px solid var(--border);
 }
 .cp-node .spinner{ width:12px; height:12px; }
 .cp-step.is-now .cp-node{ color:var(--background); background:var(--foreground); border-color:var(--foreground); }
 .cp-step.is-now .cp-node .spinner{ border-color:color-mix(in srgb, var(--background) 35%, transparent); border-top-color:var(--background); }
-.cp-step.is-done .cp-node{ color:var(--foreground); background:var(--tint-2, color-mix(in srgb, var(--foreground) 10%, transparent)); border-color:transparent; }
+.cp-step.is-done .cp-node{ color:var(--foreground); background:color-mix(in srgb, var(--foreground) 10%, transparent); border-color:transparent; }
 .cp-step-t{ min-width:0; display:flex; flex-direction:column; gap:2px; padding-top:3px; }
 .cp-step-l{ font-size:var(--text-base); font-weight:600; color:var(--foreground); }
 .cp-step.is-todo .cp-step-l{ color:var(--muted-foreground); font-weight:500; }
 .cp-step-d{ font-size:var(--text-sm); line-height:1.5; color:var(--muted-foreground); text-wrap:pretty; }
-/* The empty methods list under the guide: the shape of what Run fills in. */
-.cp-preview{
-  display:flex; flex-direction:column; gap:12px; padding:var(--sp-4) var(--sp-5) var(--sp-5);
-  border:1px dashed color-mix(in srgb, var(--foreground) 14%, transparent); border-radius:14px;
-}
-.cp-preview-t{ font-size:var(--text-2xs); font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--muted-foreground); opacity:.8; }
-.cp-ghost{ display:flex; align-items:center; gap:12px; }
-.cp-ghost-dot{ flex:none; width:16px; height:16px; border-radius:50%; border:1.5px dashed color-mix(in srgb, var(--foreground) 22%, transparent); }
-.cp-ghost-l{ height:8px; width:var(--w); border-radius:4px; background:color-mix(in srgb, var(--foreground) 8%, transparent); }
-.cp-preview[data-live] .cp-ghost-l{ animation:cpGhost 1.3s var(--ease-in-out, ease-in-out) infinite alternate; animation-delay:calc(var(--i) * 140ms); }
-@keyframes cpGhost{ from{ opacity:.45; } to{ opacity:1; background:color-mix(in srgb, var(--foreground) 14%, transparent); } }
-@media (prefers-reduced-motion:reduce){ .cp-preview[data-live] .cp-ghost-l{ animation:none; } }
-@media (max-height:700px){ .cp-preview{ display:none; } }
 
 .cp-page{
-  width:min(760px, 100%); box-sizing:border-box; margin:0 auto;
-  padding:var(--sp-6) var(--sp-6) var(--sp-7); display:flex; flex-direction:column; gap:var(--sp-3);
+  width:min(780px, 100%); box-sizing:border-box; margin:0 auto;
+  padding:var(--sp-5) var(--sp-6) var(--sp-7); display:flex; flex-direction:column; gap:var(--sp-3);
 }
-.cp-title{ margin:0; font-size:var(--text-xl); font-weight:600; letter-spacing:-0.012em; color:var(--foreground); }
-.cp-sub{ margin:0 0 var(--sp-2); max-width:60ch; font-size:var(--text-sm); line-height:1.55; color:var(--muted-foreground); }
+.cp-sub{ margin:0 0 var(--sp-2); max-width:62ch; font-size:var(--text-sm); line-height:1.55; color:var(--muted-foreground); }
 
-/* Prompt Library: one card per list, what it asks for written under it. */
+/* Command Prompts: one card per list, what it asks for written under it. */
 .cp-lib{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:var(--sp-3); }
 .cp-lib > li{ display:flex; }
 .cp-lib-card{
@@ -9601,34 +9575,42 @@ html.light .pp-field:focus-within{ background:#fff; border-color:rgba(0,0,0,0.22
   transition:border-color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 100ms var(--ease-out);
 }
 .cp-lib-card:active{ transform:scale(0.99); }
-@media (hover:hover) and (pointer:fine){ .cp-lib-card:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); background:var(--tint-1, color-mix(in srgb, var(--foreground) 4%, transparent)); } }
+@media (hover:hover) and (pointer:fine){ .cp-lib-card:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); background:color-mix(in srgb, var(--foreground) 3%, transparent); } }
 .cp-lib-t{ font-size:var(--text-base); font-weight:600; }
 .cp-lib-b{ font-size:var(--text-sm); line-height:1.45; color:var(--muted-foreground); }
 .cp-lib-items{ display:flex; flex-wrap:wrap; gap:4px; margin-top:var(--sp-2); }
 .cp-lib-items > span{
-  padding:2px 7px; font-size:var(--text-2xs); line-height:1.6; color:var(--secondary-foreground, var(--muted-foreground));
-  border-radius:6px; background:var(--tint-1, color-mix(in srgb, var(--foreground) 6%, transparent));
+  padding:2px 7px; font-size:var(--text-2xs); line-height:1.6; color:var(--muted-foreground);
+  border-radius:6px; background:color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
-/* Consulting Methods: to read. */
-.cp-search{
-  display:flex; align-items:center; gap:var(--sp-2); height:40px; padding:0 var(--sp-3);
-  color:var(--muted-foreground); border:1px solid var(--border); border-radius:10px;
+/* Success Examples: the command in a small black box, like the one on the left. */
+.cp-ex{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:var(--sp-3); }
+.cp-ex-card{ display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); border:1px solid var(--border); border-radius:14px; }
+.cp-ex-t{ font-size:var(--text-base); font-weight:600; color:var(--foreground); }
+.cp-ex-q{
+  margin:0; padding:12px 14px; font-size:var(--text-sm); line-height:1.55;
+  color:#F4F4F5; background:#0B0B0C; border-radius:10px;
 }
-.cp-search:focus-within{ border-color:color-mix(in srgb, var(--foreground) 32%, transparent); }
-.cp-search input:focus-visible{ outline:0; box-shadow:none; }
-.cp-search input{ flex:1; min-width:0; height:100%; font:inherit; font-size:var(--text-sm); color:var(--foreground); background:none; border:0; outline:0; }
-.cp-gloss{ margin:0; border-top:1px solid var(--border); }
-.cp-gloss > div{ padding:var(--sp-3) 0; border-bottom:1px solid var(--border); }
-.cp-gloss dt{ font-size:var(--text-sm); font-weight:600; color:var(--foreground); }
-.cp-gloss dd{ margin:2px 0 0; font-size:var(--text-sm); line-height:1.5; color:var(--muted-foreground); }
+.cp-ex-meta{ margin:0; display:flex; flex-direction:column; gap:6px; }
+.cp-ex-meta > div{ display:grid; grid-template-columns:86px minmax(0, 1fr); gap:var(--sp-3); font-size:var(--text-sm); line-height:1.45; }
+.cp-ex-meta dt{ color:var(--muted-foreground); }
+.cp-ex-meta dd{ margin:0; color:var(--foreground); }
+.cp-ex-use{
+  align-self:flex-start; margin-top:auto; display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 12px;
+  font:inherit; font-size:var(--text-sm); font-weight:500; color:var(--foreground); cursor:pointer;
+  background:none; border:1px solid var(--border); border-radius:9px;
+  transition:border-color 150ms var(--ease-out), transform 100ms var(--ease-out);
+}
+.cp-ex-use:active{ transform:scale(0.97); }
+@media (hover:hover) and (pointer:fine){ .cp-ex-use:hover{ border-color:color-mix(in srgb, var(--foreground) 35%, transparent); } }
 
-/* Activate Assistant: questions answered at once, as a short conversation. */
+/* Consultant Support: questions answered at once, as a short conversation. */
 .cp-help{ gap:var(--sp-4); }
 .cp-help .cp-hello{ align-items:flex-start; }
 .cp-bubble{
   margin:0; max-width:52ch; padding:10px 14px; font-size:var(--text-sm); line-height:1.55; color:var(--foreground);
-  background:var(--tint-1, color-mix(in srgb, var(--foreground) 6%, transparent)); border-radius:4px 14px 14px 14px;
+  background:color-mix(in srgb, var(--foreground) 6%, transparent); border-radius:4px 14px 14px 14px;
 }
 .cp-qa{ display:flex; flex-direction:column; gap:var(--sp-2); padding-left:64px; }
 .cp-q{
@@ -9639,29 +9621,28 @@ html.light .pp-field:focus-within{ background:#fff; border-color:rgba(0,0,0,0.22
 .cp-ask{
   padding:8px 14px; font:inherit; font-size:var(--text-sm); color:var(--foreground); cursor:pointer;
   background:none; border:1px solid var(--border); border-radius:999px;
-  transition:border-color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 100ms var(--ease-out);
+  transition:border-color 150ms var(--ease-out), transform 100ms var(--ease-out);
 }
 .cp-ask:active{ transform:scale(0.97); }
-@media (hover:hover) and (pointer:fine){ .cp-ask:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); background:var(--tint-1, transparent); } }
+@media (hover:hover) and (pointer:fine){ .cp-ask:hover{ border-color:color-mix(in srgb, var(--foreground) 30%, transparent); } }
 .seam.is-static{ cursor:default; }
 
 @media (max-width:1000px){
-  .cp-to-field{
-    display:inline-flex; align-items:center; gap:6px; align-self:center; margin-right:auto; padding:6px 0;
+  .cp-to-pad{
+    display:inline-flex; align-items:center; gap:6px; margin-right:var(--sp-2); padding:6px 0;
     font:inherit; font-size:var(--text-sm); color:var(--muted-foreground); background:none; border:0; cursor:pointer;
   }
-  .cp-head{ align-items:center; }
-  .cp-head .rt-tabs{ align-self:flex-end; }
 }
 @media (max-width:640px){
-  .pp-tools{ width:100%; }
-  .pp-tool{ flex:1 1 auto; justify-content:center; }
-  .pp-run{ width:100%; margin-left:0; height:48px; }
+  .sw-head{ padding:0 var(--sp-4); }
+  .pp-col{ padding:var(--sp-4); }
+  .pp-tiles{ gap:var(--sp-2); }
+  .pp-tile{ min-height:76px; padding:var(--sp-3); gap:var(--sp-3); }
+  .pp-tile-l{ font-size:var(--text-xs); }
   .cp-qa, .cp-asks{ padding-left:0; }
-  .cp-head{ padding:0 var(--sp-4); }
   .cp-page, .cp-guide{ padding-left:var(--sp-4); padding-right:var(--sp-4); }
+  .cp-screen{ margin:var(--sp-4); }
 }
-
 
 /* --- The agent board (meeting 2026-11-20) ----------------------------------
    One board for the whole team: at most 1 or 5 consultants, so every agent gets
