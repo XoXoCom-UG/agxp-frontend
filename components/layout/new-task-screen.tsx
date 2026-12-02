@@ -68,7 +68,14 @@ const STACKED_QUERY = "(max-width:1000px)";
  */
 export function NewTaskScreen({ projectId }: { projectId?: string }) {
   const tr = useT();
-  const { token, loading: authLoading } = useAuth();
+  const { token, user, loading: authLoading } = useAuth();
+  // What the data below depends on is the ACCOUNT, not the token. Supabase
+  // hands out a new access token every hour and on returning to an idle tab;
+  // reloading on each one raced the refresh, and a read made under a session
+  // in transition comes back EMPTY under RLS, not as an error — the project
+  // lost its consultant and fell back to the picker (Tudor, 2026-12-02).
+  const accountId = user?.id ?? null;
+  const signedIn = !!token;
   const router = useRouter();
   const [project, setProject] = useState<Project | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -219,9 +226,9 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   const projectRef = useRef<Project | null>(null);
   useEffect(() => { projectRef.current = project; }, [project]);
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     discardEmptyProjects(projectId ?? null).catch(() => {});
-  }, [token, projectId]);
+  }, [signedIn, accountId, projectId]);
   useEffect(() => () => {
     const id = projectRef.current?.id;
     if (id) discardEmptyProject(id).catch(() => {});
@@ -342,7 +349,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   }, [project?.id]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!signedIn) return;
     let alive = true;
     Promise.all([
       projectId ? getProject(projectId) : Promise.resolve(null),
@@ -351,7 +358,10 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     ])
       .then(([p, a, counts]) => {
         if (!alive) return;
-        setProject(p); setAgents(a); setProjectCounts(counts);
+        setProject(p); setProjectCounts(counts);
+        // A list that comes back empty where there was one is a read that
+        // went out without a session, not a team that vanished: keep what is on screen.
+        setAgents(prev => (a.length === 0 && prev.length > 0 ? prev : a));
         // Opened from Project History with both agents already on it — the
         // Start gate guards a fresh selection, not a return visit.
         if (p?.coach_agent_id && p?.consultant_agent_id) setStarted(true);
@@ -359,7 +369,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
       .catch(e => { if (alive) setLoadError(describeDbError(e, "Loading this task")); })
       .finally(() => { if (alive) setLoadingData(false); });
     return () => { alive = false; };
-  }, [token, projectId, loadAttempt]);
+  }, [signedIn, accountId, projectId, loadAttempt]);
 
   function retryLoad() {
     setLoadError(null);
