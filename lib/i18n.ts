@@ -38,7 +38,6 @@ export const DE: Record<string, string> = {
   "One project.": "Ein Projekt.",
   "Bring an idea. A consultant works it out with you, step by step.":
     "Bring eine Idee mit. Ein Consultant arbeitet sie Schritt für Schritt mit dir aus.",
-  "Start a new chat": "Neuen Chat starten",
   // Home, landing and login since 2026-11-27 (Patryk: not "two agents" any more)
   "Achieve any software goal.": "Erreiche jedes Software-Ziel.",
   "Achieve any Software Goal": "Erreiche jedes Software-Ziel",
@@ -282,6 +281,8 @@ export const DE: Record<string, string> = {
   "Command Pad": "Command Pad",
   "Type commands": "Befehle eingeben",
   "Ctrl + Enter to run": "Strg + Enter zum Ausführen",
+  "For example: We are a bakery with 12 shops. Orders are still taken by phone and on paper. By March we want online ordering that our staff can run themselves.":
+    "Zum Beispiel: Wir sind eine Bäckerei mit 12 Filialen. Bestellungen kommen noch per Telefon und auf Papier. Bis März wollen wir Online-Bestellungen, die unser Team selbst betreuen kann.",
   "Help with your command": "Hilfe für deinen Befehl",
   "Consultant Support": "Consultant-Support",
   "Success Examples": "Erfolgsbeispiele",

@@ -256,6 +256,7 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
                 <div className="pp-paper" data-busy={phase === "choosing" || undefined}>
                   <textarea id="pp-area" ref={areaRef} className="pp-area" value={text} maxLength={MAX}
                     readOnly={phase === "choosing" || phase === "starting"} spellCheck autoFocus
+                    placeholder={tr("For example: We are a bakery with 12 shops. Orders are still taken by phone and on paper. By March we want online ordering that our staff can run themselves.")}
                     onChange={e => { setText(e.target.value); if (phase === "chosen") editPrompt(); }}
                     onClick={e => {
                       // A click on a list line's label lands where its answer goes.
@@ -272,27 +273,25 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
                         if (at !== null) { e.preventDefault(); e.currentTarget.setSelectionRange(at, at); }
                       }
                     }} />
-                  {/* The empty field offers the fast way in: six taps instead of a blank page. */}
-                  {!text && phase === "write" && (
-                    <div className="pp-quick">
+                  <div className="pp-paper-foot">
+                    {/* Left of Run, one thing at a time: the fast way in while
+                        the field is empty, then what the consultant can already
+                        read from it — five dots that fill as you write. */}
+                    {!text && phase === "write" ? (
                       <button type="button" className="pp-quick-btn" onClick={() => setQuick(true)}>
-                        <span className="pp-quick-ic" aria-hidden="true"><IconSpark size={16} /></span>
+                        <span className="pp-quick-ic" aria-hidden="true"><IconSpark size={15} /></span>
                         <span className="pp-quick-t">
                           <b>{tr("Not sure what to write?")}</b>
                           <small>{tr("Answer {n} quick questions · about 20 seconds", { n: String(QUICK_QUESTIONS.length) })}</small>
                         </span>
-                        <IconArrow size={15} />
                       </button>
-                    </div>
-                  )}
-                  <div className="pp-paper-foot">
-                    <span className="pp-keys">
-                      {text.length > MAX * 0.8
-                        ? `${text.length.toLocaleString()} / ${MAX.toLocaleString()}`
-                        : tr("Ctrl + Enter to run")}
-                    </span>
+                    ) : text.length > MAX * 0.8 ? (
+                      <span className="pp-keys">{`${text.length.toLocaleString()} / ${MAX.toLocaleString()}`}</span>
+                    ) : (
+                      <PadSignals prompt={prompt} />
+                    )}
                     <button type="button" className="pp-run" disabled={!ready} onClick={() => run()}
-                      aria-keyshortcuts="Control+Enter Meta+Enter">
+                      aria-keyshortcuts="Control+Enter Meta+Enter" data-tooltip={tr("Ctrl + Enter to run")}>
                       {phase === "choosing"
                         ? <><span className="spinner" aria-hidden="true" />{tr("Running…")}</>
                         : <>{tr("Run")}<IconArrow size={15} /></>}
@@ -367,6 +366,32 @@ export function StartWorkspace({ agents, onActivate, onDraft, draft }: {
         </section>
       </div>
     </main>
+  );
+}
+
+/** The Cockpit's "what your consultant can already read", folded into the field's own bar. */
+function PadSignals({ prompt }: { prompt: string }) {
+  const tr = useT();
+  const found = useMemo(() => signalsOf(prompt), [prompt]);
+  const hint: Record<SignalId, string> = {
+    goal: tr("Say what you want to achieve."),
+    people: tr("Say who is involved or affected."),
+    timeline: tr("Say by when it should be done."),
+    today: tr("Say how it works today."),
+    scale: tr("Add a number: people, shops, budget."),
+  };
+  const count = SIGNALS.filter(id => found[id]).length;
+  const missing = nextMissing(found);
+  return (
+    <span className={`pp-sig${missing ? "" : " is-full"}`}>
+      <span className="pp-sig-dots" role="meter" aria-valuemin={0} aria-valuemax={SIGNALS.length} aria-valuenow={count}
+        aria-label={tr("What your consultant can already read")}>
+        {SIGNALS.map(id => <i key={id} className={found[id] ? "on" : ""} />)}
+      </span>
+      <span className="pp-sig-t" aria-live="polite">
+        {missing ? hint[missing] : tr("Everything a consultant asks first is there. Press Run.")}
+      </span>
+    </span>
   );
 }
 
