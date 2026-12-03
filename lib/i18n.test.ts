@@ -7,7 +7,6 @@ import { DE, translate } from "./i18n.ts";
  *  German shows up in English on the German screen — this catches it. */
 const FILES = [
   "components/layout/agent-nav.tsx",
-  "components/layout/home-screen.tsx",
   "components/layout/settings-sheet.tsx",
   "components/layout/right-tabs.tsx",
   "components/layout/confirm-dialog.tsx",

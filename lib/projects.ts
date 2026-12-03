@@ -69,16 +69,6 @@ export async function listProjects(): Promise<Project[]> {
   return (data ?? []) as Project[];
 }
 
-/** Is there any project that is not archived? A count, not every row with
- *  its activity log — the start screen only needs yes or no. */
-export async function hasOpenProjects(): Promise<boolean> {
-  const supabase = createClient();
-  const { count, error } = await supabase.from("agxp_projects")
-    .select("id", { count: "exact", head: true }).neq("status", "Archived");
-  if (error) throw error;
-  return (count ?? 0) > 0;
-}
-
 export async function getProject(id: string): Promise<Project | null> {
   const supabase = createClient();
   const { data, error } = await supabase.from("agxp_projects").select("*").eq("id", id).maybeSingle();

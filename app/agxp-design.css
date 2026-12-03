@@ -10078,3 +10078,101 @@ html.light .qs-prompt{ background:#fff; color:#16171A; border:1px solid rgba(0,0
 .cs-team-btn b{ font-size:var(--text-sm); }
 .cs-team-btn small{ font-size:var(--text-2xs); color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (hover:hover) and (pointer:fine){ .cs-team-btn:hover{ border-color:color-mix(in srgb, var(--foreground) 35%, transparent); } }
+
+/* =============================================================================
+   PROMPT PAD, SYMMETRIC (2026-12-03, Tudor: "mai frumos, mai simetric, mai
+   intuitiv"). Last in the file so it settles the layers above instead of
+   adding one between them. One centred column: the question, the field across
+   the full width, then the three helpers as an equal row of three under it.
+   The field's bar mirrors itself — the fast way in (or the five-dot reading
+   of what you wrote) on the left, Run on the right, the same height.
+   ============================================================================= */
+.pp-col{ align-items:stretch; }
+.pp-intro, .pp-work{ width:100%; max-width:820px; margin-inline:auto; }
+.pp-intro{ align-items:center; text-align:center; gap:8px; }
+.pp-hint{ max-width:52ch; }
+
+.pp-work{ display:flex; flex-direction:column; gap:var(--sp-4); }
+.pp-paper{ flex:1 1 auto; min-height:240px; border-radius:20px; overflow:hidden; }
+.pp-area{ font-size:var(--text-lg); line-height:1.65; padding:clamp(20px, 2.2vw, 28px) clamp(20px, 2.4vw, 30px) var(--sp-3); }
+.pp-area::placeholder{ color:var(--ink-mute); opacity:.75; }
+
+.pp-paper-foot{
+  min-height:64px; box-sizing:border-box;
+  display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:var(--sp-3);
+  padding:10px 10px 10px 12px;
+}
+.pp-keys{ padding-left:8px; }
+
+/* Left: the fast way in, while the field is empty. */
+.pp-quick-btn{
+  justify-self:start; display:flex; align-items:center; gap:10px; min-width:0; max-width:100%;
+  height:44px; padding:0 14px 0 6px; border-radius:12px; animation:none;
+  background:color-mix(in srgb, var(--ink) 6%, transparent);
+  border:1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.pp-quick-ic{ width:32px; height:32px; border-radius:9px; }
+.pp-quick-t{ gap:1px; }
+.pp-quick-t b{ font-size:var(--text-sm); line-height:1.2; }
+.pp-quick-t small{ font-size:var(--text-2xs); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* Left, once there is text: five dots and the one thing still missing. */
+.pp-sig{ display:flex; align-items:center; gap:12px; min-width:0; padding-left:8px; }
+.pp-sig-dots{ flex:none; display:inline-flex; gap:5px; }
+.pp-sig-dots i{
+  width:8px; height:8px; border-radius:50%;
+  background:color-mix(in srgb, var(--ink) 16%, transparent);
+  transition:background-color 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+.pp-sig-dots i.on{ background:var(--ink); transform:scale(1.15); }
+.pp-sig.is-full .pp-sig-dots i.on{ background:#3FB97C; }
+.pp-sig-t{ min-width:0; font-size:var(--text-xs); color:var(--ink-mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp-sig.is-full .pp-sig-t{ color:var(--ink); }
+
+/* Right: Run, as tall as the button opposite it. */
+.pp-run{ height:44px; min-width:112px; border-radius:12px; }
+
+/* The three helpers: one row of equal cards, the field's width. */
+.pp-side{
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:var(--sp-3);
+  border:0; border-radius:0; overflow:visible; align-self:stretch; background:none;
+}
+html.light .pp-side{ background:none; }
+.pp-side-btn, html.light .pp-side-btn, html.light .panel.pp .pp-side-btn{
+  flex:none; min-height:0; display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:12px;
+  padding:14px; text-align:left;
+  border:1px solid var(--border); border-radius:14px;
+  background:color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+html.light .pp-side-btn, html.light .panel.pp .pp-side-btn{ background:#fff; border-color:rgba(0,0,0,.09); }
+.pp-side-btn:last-child{ border-bottom:1px solid var(--border); border-right:1px solid var(--border); }
+html.light .pp-side-btn:last-child{ border-color:rgba(0,0,0,.09); }
+.pp-side-ic{
+  flex:none; width:36px; height:36px; margin:0; border-radius:10px; display:grid; place-items:center;
+  color:var(--foreground); background:color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.pp-side-t{ min-width:0; }
+.pp-side-t b{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+@media (hover:hover) and (pointer:fine){
+  .pp-side-btn:hover{ border-color:color-mix(in srgb, var(--foreground) 26%, transparent); background:color-mix(in srgb, var(--foreground) 6%, transparent); }
+  html.light .pp-side-btn:hover{ background:#fff; border-color:rgba(0,0,0,.2); }
+}
+.pp-side-btn:active{ transform:scale(0.98); }
+.pp-side-btn[aria-pressed="true"], html.light .pp-side-btn[aria-pressed="true"]{
+  border-color:var(--foreground); background:color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.pp-side-btn[aria-pressed="true"] .pp-side-ic{ color:var(--background); background:var(--foreground); }
+
+/* Narrow panel: the helpers stack as icons over a title, still three across. */
+@container (max-width:560px){
+  .pp-side-btn, html.light .pp-side-btn, html.light .panel.pp .pp-side-btn{ flex-direction:column; align-items:flex-start; padding:12px; gap:8px; }
+  .pp-side-t small{ display:none; }
+  .pp-side-t b{ font-size:var(--text-xs); }
+  .pp-quick-t small{ display:none; }
+}
+@container (max-width:380px){
+  .pp-side{ grid-template-columns:minmax(0, 1fr); }
+  .pp-side-btn, html.light .pp-side-btn, html.light .panel.pp .pp-side-btn{ flex-direction:row; align-items:center; }
+  .pp-sig-t{ display:none; }
+}
+@media (prefers-reduced-motion:reduce){ .pp-sig-dots i{ transition:none; } }
