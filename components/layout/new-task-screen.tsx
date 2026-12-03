@@ -407,8 +407,13 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   /** The Prompt Pad's Start: the team goes into the project, the pad's text
    *  becomes the first message, and the chat opens. No pick, no Start gate. */
   async function handleActivate({ prompt, plan, reuse }: Activation) {
-    const { project: p, created } = await activateTeam({ plan, reuse, agents, ensureProject });
-    if (created.length) setAgents(prev => [...prev, ...created]);
+    const { project: p, created, archived, restored } = await activateTeam({ plan, reuse, agents, ensureProject });
+    // One current consultant: the others went to the archive, a returning one came back.
+    const now = new Date().toISOString();
+    setAgents(prev => [
+      ...prev.map(a => archived.includes(a.id) ? { ...a, archived_at: now } : a.id === restored ? { ...a, archived_at: null } : a),
+      ...created,
+    ]);
     handleAssigned(p);
     setOpening(prompt);
     setStarted(true);
@@ -521,8 +526,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     return (
       <div className={`side-pills${floating ? " is-floating" : ""}`}>
         <button className="side-pill" onClick={() => openSide("methods")}
-          aria-label={tr("Open the Cockpit beside the Consultant")}>
-          <IconDoc size={13} />{tr("Cockpit")}
+          aria-label={tr("Open the methods beside the Consultant")}>
+          <IconDoc size={13} />{tr("Methods")}
         </button>
         {coachAgent && (
           <button className={`side-pill${unseen.coach ? " raised" : ""}`} onClick={() => focusPanel("coach")}
@@ -600,7 +605,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
                 ref={el => { tabRefs.current[role] = el; }}
                 className={`ps-tab ${pane === role ? "on" : ""}`} onClick={() => showPane(role)}>
                 <span className={`role-dot ${role}`} aria-hidden="true" />
-                {role === "coach" && rightView === "methods" ? tr("Cockpit") : tr(ROLE_NAME[role])}
+                {role === "coach" && rightView === "methods" ? tr("Methods") : tr(ROLE_NAME[role])}
                 {name && !(role === "coach" && rightView === "methods") && <span className="who">{name}</span>}
                 {unseen[role] && <><span className="ps-dot" aria-hidden="true" /><span className="visually-hidden">{tr(", new reply")}</span></>}
               </button>
@@ -625,7 +630,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           /* The start screen (meeting 2026-11-27): the landing on the left —
              one question, one empty field, three buttons and Run — and the
              Cockpit on the right, larger, guiding until the first prompt. */
-          <StartWorkspace agents={agents} onActivate={handleActivate} onDraft={setDraft} draft={draft} />
+          <StartWorkspace agents={agents} onActivate={handleActivate} onDraft={setDraft} />
         ) : !started ? (
           <main id="main-content" tabIndex={-1} className="workspace setup">
             <h1 className="visually-hidden">{project?.name && project.name !== "New Project" ? project.name : tr("New task")}</h1>
@@ -690,8 +695,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
               <span className="seam-rail" aria-hidden="true" />
               <button className={`swap-panels${swapped ? " flipped" : ""}`}
                 onPointerDown={e => e.stopPropagation()} onClick={swapSides}
-                data-tooltip={swapped ? tr("Give the Consultant more room") : rightView === "coach" ? tr("Give the Assistant more room") : tr("Give the Cockpit more room")}
-                aria-label={swapped ? tr("Give the Consultant more room") : rightView === "coach" ? tr("Give the Assistant more room") : tr("Give the Cockpit more room")}>
+                data-tooltip={swapped ? tr("Give the Consultant more room") : rightView === "coach" ? tr("Give the Assistant more room") : tr("Give the methods more room")}
+                aria-label={swapped ? tr("Give the Consultant more room") : rightView === "coach" ? tr("Give the Assistant more room") : tr("Give the methods more room")}>
                 <IconSwap size={13} />
               </button>
               <span className="seam-rail" aria-hidden="true" />

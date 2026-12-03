@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase";
-import { listAllMethods, createAgent, type Agent } from "@/lib/agents";
+import { listAllMethods, createAgent, setAgentArchived, type Agent } from "@/lib/agents";
 import { assignAgent, type Project } from "@/lib/projects";
 import { TYPE_CATALOG, kindFor, type TypeTemplate } from "@/lib/agent-types";
 import type { StartPlan } from "@/lib/start-plan";
@@ -63,6 +63,20 @@ export function existingFor(kind: string, agents: Agent[]): Agent[] {
   return agents.filter(a => a.type === "consultant" && !a.archived_at && kindFor(a) === kind);
 }
 
+/**
+ * The consultant the app gives a new project of this type (Mural 3.12.: "Die
+ * App entscheidet selbst … welcher Consultant ausgewählt wird"): the one the
+ * user already has, the longest-serving first; else one that was archived,
+ * the most recent, so its level and memory come back; else none, and a new
+ * one is made.
+ */
+export function consultantFor(kind: string, agents: Agent[]): Agent | null {
+  const active = existingFor(kind, agents);
+  if (active.length) return active[0];
+  const archived = agents.filter(a => a.type === "consultant" && !!a.archived_at && kindFor(a) === kind);
+  return archived[archived.length - 1] ?? null;
+}
+
 async function make(type: "consultant" | "coach", tpl: TypeTemplate): Promise<Agent> {
   const all = await listAllMethods();
   const methodIds = all.filter(m => tpl.primary.includes(m.name) || tpl.secondary.includes(m.name)).map(m => m.id);
@@ -71,22 +85,38 @@ async function make(type: "consultant" | "coach", tpl: TypeTemplate): Promise<Ag
 }
 
 /**
- * Puts the team into the project. `reuse` is a consultant the user already has;
- * without it a new one is made from the plan's type. The Assistant is the
- * user's own when there is one, otherwise a new one — and if that cannot be
- * made (a plan limit) the project simply starts without it: the Assistant is
- * a help, not a precondition.
+ * Puts the team into the project. There is one current consultant (Mural
+ * 3.12.: "Es wird nur noch einen aktuellen Consultant geben. Alle anderen
+ * werden automatisch archiviert"; several at once is a later feature): every
+ * other active consultant is archived first — which also frees the plan's
+ * slots, so a new one can always be made — then `reuse` is brought back if it
+ * was archived, or a new consultant is made from the plan's type. Archived is
+ * not deleted: old projects still open with their consultant, and the Agent
+ * Dashboard can restore one.
+ *
+ * The Assistant is the user's own when there is one, otherwise a new one —
+ * and if that cannot be made (a plan limit) the project simply starts without
+ * it: the Assistant is a help, not a precondition.
  */
 export async function activateTeam(input: {
   plan: StartPlan;
   reuse: Agent | null;
   agents: Agent[];
   ensureProject: () => Promise<Project>;
-}): Promise<{ project: Project; created: Agent[] }> {
+}): Promise<{ project: Project; created: Agent[]; archived: string[]; restored: string | null }> {
   const { plan, reuse, agents, ensureProject } = input;
   const created: Agent[] = [];
   let project = await ensureProject();
 
+  const others = agents.filter(a => a.type === "consultant" && !a.archived_at && a.id !== reuse?.id);
+  await Promise.all(others.map(a => setAgentArchived(a.id, true)));
+  const archived = others.map(a => a.id);
+
+  let restored: string | null = null;
+  if (reuse?.archived_at) {
+    await setAgentArchived(reuse.id, false);
+    restored = reuse.id;
+  }
   const consultant = reuse ?? await make("consultant", templateById(plan.kind));
   if (!reuse) created.push(consultant);
   project = await assignAgent(project.id, "consultant", consultant.id, "Consultant selected", project);
@@ -101,5 +131,5 @@ export async function activateTeam(input: {
   if (assistant) {
     try { project = await assignAgent(project.id, "coach", assistant.id, "Assistant selected", project); } catch { /* the tab offers the picker */ }
   }
-  return { project, created };
+  return { project, created, archived, restored };
 }

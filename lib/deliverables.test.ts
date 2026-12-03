@@ -568,9 +568,11 @@ test("the optimize button is a command, not something the person typed", () => {
   assert.match(cmd, /\[\[TOPIC\]\]/, "the interview starts with its markers");
 });
 
-test("the interview is optional: the first reply is a draft without TOPIC or PROGRESS", () => {
+test("the first reply is short and asks for what is missing, no draft of every station (3.12.)", () => {
   const p = agendaPrompt(CONSULTANT_DELIVERABLES.architect, null);
   assert.match(p, /EINSTIEG/);
-  assert.match(p, /Alle Methoden optimieren/);
-  assert.match(p, /KEIN \[\[TOPIC\]\] und KEIN \[\[PROGRESS\]\]/);
+  assert.match(p, /höchstens zwei Sätze/);
+  assert.match(p, /genau EINE Frage zur ersten Station, deren Angaben noch fehlen/);
+  assert.match(p, /Keine Liste aller Stationen, kein Entwurf/);
+  assert.doesNotMatch(p, /Alle Methoden optimieren/);
 });

@@ -150,7 +150,9 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
           }}
           aria-label={t(`Message your ${who}`)}
-          placeholder={t(`Ask your ${who}…`)} />
+          // The consultant asks and the person answers (3.12.: "Es ist kein
+          // 'ask the consultant'"); the Assistant is still the one you ask.
+          placeholder={t(role === "coach" ? "Ask your assistant…" : "Answer your consultant…")} />
         {/* aria-disabled rather than disabled while it cannot be used, so it
             stays focusable and the tooltip can say why. */}
         <input ref={pickRef} type="file" className="visually-hidden" multiple
