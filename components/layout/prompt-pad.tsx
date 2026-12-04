@@ -134,7 +134,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   function beginDraft(p: string, kind: string) {
     const run = ++draftRun.current;
     showDraft({ kind, status: "pending", drafts: [] });
-    requestMethodDraft(p, kind)
+    requestMethodDraft(p, kind, partial => { if (run === draftRun.current) showDraft({ kind, status: "pending", drafts: partial }); })
       .then(drafts => { if (run === draftRun.current) showDraft({ kind, status: "ready", drafts, format: DRAFT_FORMAT }); })
       .catch(() => { if (run === draftRun.current) showDraft({ kind, status: "failed", drafts: [] }); });
   }
@@ -375,8 +375,9 @@ function Generation({ prompt, draft, starting, error, onStart, onEdit }: {
     today: tr("How it works today"), scale: tr("Size and numbers"),
   };
   const missing = SIGNALS.filter(id => !found[id]);
-  const drafted = draft?.status === "ready" && draft.drafts.length > 0 ? draft.drafts : null;
-  const waiting = draft?.status === "pending";
+  // Sections show as they are written, the rest wait.
+  const drafted = draft && draft.status !== "failed" && draft.drafts.length > 0 ? draft.drafts : null;
+  const waiting = draft?.status === "pending" && !drafted;
   const pct = drafted ? draftCoverage(drafted) : Math.round(((SIGNALS.length - missing.length) / SIGNALS.length) * 100);
   return (
     <div className="cp-gen">

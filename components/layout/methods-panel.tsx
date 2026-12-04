@@ -29,7 +29,7 @@ import { useT } from "@/lib/language";
  * button). A [[DOC]] the consultant writes when asked in the chat still shows
  * in the header with its version, Open and the rest.
  */
-export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise, onSkip }: {
+export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise, onSkip, onRetry }: {
   /** Methods or Assistant — drawn in the header, inside the card. */
   tabs?: React.ReactNode;
   /** What the Consultant is working toward — its title and its methods. */
@@ -43,6 +43,8 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
   onMinimise?: () => void;
   /** Skip for now, and bringing a method back. */
   onSkip?: (label: string, skip: boolean) => void;
+  /** The document could not be written: ask for it again. */
+  onRetry?: () => void;
 }) {
   const tr = useT();
   const d = deliverable;
@@ -104,9 +106,10 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
       <div className="mp-body">
         <article className="gd mp-doc" data-tour="document" aria-busy={writing || updating || undefined} onClick={handleCodeCopyClick}>
           {/* Written in the background from the first prompt: until it lands, its shape. */}
-          {!written.length && (writing || updating) && (
-            <div className="gd-wait" aria-hidden="true">
-              {[0, 1, 2, 3].map(i => <span key={i}><i /><i /><i /></span>)}
+          {!written.length && draft?.status === "failed" && (
+            <div className="gd-failed" role="alert">
+              <p>{tr("Your document could not be written just now.")}</p>
+              {onRetry && <button type="button" className="gd-mini is-refine" onClick={onRetry}>{tr("Try again")}</button>}
             </div>
           )}
           {written.map(({ title, part }) => {
@@ -149,6 +152,12 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
               </section>
             );
           })}
+          {/* Still being written: the next sections' shape under the ones already there. */}
+          {writing && (
+            <div className="gd-wait" aria-hidden="true">
+              {[0, 1, 2, 3].slice(0, written.length ? 1 : 4).map(i => <span key={i}><i /><i /><i /></span>)}
+            </div>
+          )}
         </article>
       </div>
     </section>

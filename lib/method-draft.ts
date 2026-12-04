@@ -134,7 +134,7 @@ export function draftDue(d: DraftState | null, kind: string, answers: number, re
   if (!d || d.kind !== kind) return true;
   if (d.status === "pending" || d.updating) return false;
   if (d.status === "ready" && d.format !== DRAFT_FORMAT) return true;
-  if (d.status === "failed" || d.drafts.length === 0) return true;
+  if (d.status === "failed" || (d.status === "ready" && d.drafts.length === 0)) return true;
   // A Refine was finished: the whole document is written again with what it added.
   if (refined > (d.refinedBasis ?? 0)) return true;
   return answers - (d.basis ?? 0) >= DRAFT_REFRESH_EVERY;

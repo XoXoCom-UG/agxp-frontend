@@ -6,7 +6,6 @@ import { allowanceFor, blocked, beginAiCall, settleAiCall, takeRateSlot, type Sp
 import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax, cleanKind } from "@/lib/chat-input";
 import { deliverableFor, documentDraftPrompt } from "@/lib/deliverables";
-import { parseDocumentDraft } from "@/lib/method-draft";
 
 /**
  * The first draft of every method (meeting 2026-11-20): started by the Prompt
@@ -15,11 +14,10 @@ import { parseDocumentDraft } from "@/lib/method-draft";
  * "title" lease kind and rate bucket, because the lease table only knows 'chat'
  * and 'title' (migration 0021) and this is a small call at the same price.
  */
-// A whole formatted document of up to 17 methods takes longer than the
-// platform's default limit; the lease (migration 0021) outlives this anyway.
-export const maxDuration = 120;
+// A whole document of up to 17 sections, streamed; the lease (migration 0021) outlives this anyway.
+export const maxDuration = 300;
 
-const MODELS = ["claude-haiku-5-5", "claude-sonnet-5"];
+const MODEL = "claude-haiku-5-5";
 const MAX_PROMPT_CHARS = 6000;
 // The whole document, every section with its visual block, of the longest agenda.
 const MAX_OUTPUT_TOKENS = 9000;
@@ -54,7 +52,6 @@ export async function POST(req: NextRequest) {
   }
   // The consultant's own document; an unknown type is the role's default.
   const deliverable = deliverableFor("consultant", cleanKind(typeof body?.kind === "string" ? body.kind : "") || null);
-  const titles = deliverable.sections.map(x => x.title);
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fail(500, "not_configured", "The assistant isn't configured on the server yet.");
@@ -71,38 +68,65 @@ export async function POST(req: NextRequest) {
     return fail(admitted.status, admitted.status === 429 ? "rate_limited" : admitted.hit.kind, admitted.hit.message);
   }
 
+  /*
+   * Streamed (2026-12-04): a whole document takes too long to wait for in one
+   * piece — the panel sat on its placeholder until the platform cut the
+   * function off. The text goes out as it is written, plain, like the chat;
+   * the browser cuts it into sections (lib/method-draft.ts parseDocumentDraft)
+   * as they arrive. The lease is settled when the stream ends, aborted or not.
+   */
   const anthropic = new Anthropic({ apiKey });
-  const spent: SpentTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let lastError: unknown = null;
-  try {
-    for (const model of MODELS) {
-      try {
-        const res = await anthropic.messages.create({
-          model,
-          max_tokens: MAX_OUTPUT_TOKENS,
-          system,
-          messages: [{ role: "user", content }],
-        });
-        const text = res.content.map(b => (b.type === "text" ? b.text : "")).join("");
-        const u = res.usage;
-        spent.input += u.input_tokens ?? 0;
-        spent.output += u.output_tokens ?? 0;
-        spent.cacheRead += u.cache_read_input_tokens ?? 0;
-        spent.cacheWrite += u.cache_creation_input_tokens ?? 0;
+  const stream = anthropic.messages.stream({
+    model: MODEL,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    system,
+    messages: [{ role: "user", content }],
+  });
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  let settled!: () => void;
+  const finished = new Promise<void>(resolve => { settled = resolve; });
+  after(() => finished);
 
-        const drafts = parseDocumentDraft(text, titles);
-        if (drafts) return NextResponse.json({ drafts });
-        lastError = new Error("unreadable reply");
+  const out = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const usage: SpentTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+      let sent = 0;
+      try {
+        for await (const event of stream) {
+          if (event.type === "message_start") {
+            const u = event.message.usage;
+            usage.input = u.input_tokens ?? 0;
+            usage.cacheRead = u.cache_read_input_tokens ?? 0;
+            usage.cacheWrite = u.cache_creation_input_tokens ?? 0;
+          } else if (event.type === "message_delta") {
+            usage.output = Math.max(usage.output, event.usage.output_tokens ?? 0);
+          } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            sent += event.delta.text.length;
+            try { controller.enqueue(encoder.encode(event.delta.text)); } catch { /* the reader is gone */ }
+          }
+        }
       } catch (err) {
-        lastError = err;
+        if (!cancelled) console.error("[agent/draft] stream failed:", err);
+      } finally {
+        usage.output = Math.max(usage.output, Math.ceil(sent / 3));
+        try { controller.close(); } catch { /* already cancelled */ }
+        try { await settleAiCall(admitted.lease, usage); }
+        catch (err) { console.error("[agent/draft] usage not recorded:", err); }
+        finally { settled(); }
       }
-    }
-    // No draft is not an error the person must see: the Cockpit keeps the
-    // methods' own descriptions and the consultant still drafts in the chat.
-    console.error("[agent/draft] failed:", lastError);
-    return fail(502, "server", "The first draft could not be written.");
-  } finally {
-    after(() => settleAiCall(admitted.lease, spent)
-      .catch(err => console.error("[agent/draft] usage not recorded:", err)));
-  }
+    },
+    cancel() {
+      cancelled = true;
+      stream.abort();
+    },
+  });
+
+  return new Response(out, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

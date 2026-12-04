@@ -947,6 +947,7 @@ export const DE: Record<string, string> = {
   "The steps you work through, ticked off as you go. Once there is enough, you can ask for the document from here.": "Die Schritte, die du durcharbeitest, werden abgehakt. Sobald genug da ist, kannst du das Dokument von hier aus anfordern.",
 
   // Methods with percentages, Refine, Ask Assistant (Ana, 2026-12-04)
+  "Your document could not be written just now.": "Dein Dokument konnte gerade nicht geschrieben werden.",
   "Consulting Methods generated": "Consulting Methods erstellt",
   "Earlier document generated": "Früheres Dokument erstellt",
   "Writing your document…": "Dein Dokument wird geschrieben…",

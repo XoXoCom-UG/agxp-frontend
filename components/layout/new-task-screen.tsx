@@ -379,7 +379,10 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     draftTry.current = { answers: basis, refined };
     const kind = draftKind;
     setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: true } : { kind, status: "pending", drafts: [], skipped: d?.kind === kind ? d.skipped : undefined }));
-    requestMethodDraft(draftSource(s.transcript), kind)
+    // A first write shows its sections as they come; a rewrite keeps the old ones until it is done.
+    const first = !(draft && draft.kind === kind && draft.drafts.length);
+    requestMethodDraft(draftSource(s.transcript), kind,
+      first ? partial => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "pending", drafts: partial, skipped: d?.skipped })) : undefined)
       .then(drafts => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "ready", drafts, basis, refinedBasis: refined, skipped: d?.skipped, format: DRAFT_FORMAT })))
       .catch(() => setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: false } : { kind, status: "failed", drafts: [] })));
   }, [started, draftKind, consultantSnap, draft]);
@@ -774,6 +777,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
                 if (on) now.add(label); else now.delete(label);
                 return { ...base, skipped: [...now] };
               })}
+              onRetry={() => { draftTry.current = null; setDraft(d => (d ? { ...d, status: "failed", drafts: [], updating: false, format: undefined } : null)); }}
               onOpenDoc={setOpenDoc}
               onMinimise={() => { setUnfolding(false); setCoachMode("min"); }} />
             {panelFor("coach")}

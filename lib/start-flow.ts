@@ -3,7 +3,8 @@ import { listAllMethods, createAgent, setAgentArchived, type Agent } from "@/lib
 import { assignAgent, type Project } from "@/lib/projects";
 import { TYPE_CATALOG, kindFor, type TypeTemplate } from "@/lib/agent-types";
 import type { StartPlan } from "@/lib/start-plan";
-import type { MethodDraft } from "@/lib/method-draft";
+import { parseDocumentDraft, type MethodDraft } from "@/lib/method-draft";
+import { deliverableFor } from "@/lib/deliverables";
 
 /**
  * The client half of the Prompt Pad (meeting 2026-11-20): ask the server which
@@ -36,11 +37,13 @@ export async function requestStartPlan(prompt: string): Promise<StartPlan> {
 }
 
 /**
- * The first draft of every method of this consultant type, written from the
- * pad's text while the person reads the plan. Throws a StartError on failure;
- * the caller treats that as "no draft", never as something to show.
+ * The document, written from the pad's text or the conversation, streamed
+ * (2026-12-04): `onSections` gets the sections finished so far while it is
+ * being written — the one still arriving is held back, so a half-written
+ * table never flashes — and the promise ends with all of them. Throws a
+ * StartError with words for the person when nothing usable came back.
  */
-export async function requestMethodDraft(prompt: string, kind: string): Promise<MethodDraft[]> {
+export async function requestMethodDraft(prompt: string, kind: string, onSections?: (drafts: MethodDraft[]) => void): Promise<MethodDraft[]> {
   const { data } = await createClient().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new StartError("Your session has expired. Sign in again.");
@@ -49,9 +52,33 @@ export async function requestMethodDraft(prompt: string, kind: string): Promise<
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ prompt, kind }),
   }).catch(() => null);
-  const json = await res?.json().catch(() => null) as { drafts?: MethodDraft[]; error?: string } | null;
-  if (!res?.ok || !Array.isArray(json?.drafts)) throw new StartError(json?.error || "The first draft could not be written.");
-  return json.drafts;
+  if (!res) throw new StartError("The connection failed. Check your internet and try again.");
+  if (!res.ok || !res.body) {
+    const json = await res.json().catch(() => null) as { error?: string } | null;
+    throw new StartError(json?.error || "The document could not be written. Try again.");
+  }
+  const titles = deliverableFor("consultant", kind).sections.map(x => x.title);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let shown = 0;
+  let last = 0;
+  for (;;) {
+    const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    const now = Date.now();
+    if (onSections && now - last > 350) {
+      last = now;
+      const all = parseDocumentDraft(text, titles) ?? [];
+      const complete = all.slice(0, -1);
+      if (complete.length > shown) { shown = complete.length; onSections(complete); }
+    }
+  }
+  text += decoder.decode();
+  const drafts = parseDocumentDraft(text, titles);
+  if (!drafts) throw new StartError("The document could not be written. Try again.");
+  return drafts;
 }
 
 export function templateById(kind: string): TypeTemplate {

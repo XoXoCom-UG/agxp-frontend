@@ -10549,3 +10549,5 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
 .gd-wait > span i:first-child{ width:38%; height:14px; }
 .gd-wait > span i:nth-child(2){ width:94%; height:46px; }
 .gd-wait > span i:last-child{ width:72%; }
+.gd-failed{ display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; padding:var(--sp-4) 0; }
+.gd-failed p{ margin:0; font-size:var(--text-sm); color:var(--secondary-foreground); }
