@@ -10,7 +10,7 @@ import { SUCCESS_EXAMPLES, type SuccessExample } from "@/lib/success-examples";
 import { signalsOf, SIGNALS, type SignalId } from "@/lib/command-signals";
 import { QUICK_QUESTIONS, composeQuick, type QuickAnswers } from "@/lib/quick-start";
 import { requestStartPlan, requestMethodDraft, consultantFor, templateById, StartError } from "@/lib/start-flow";
-import { draftPct, draftCoverage, type DraftState } from "@/lib/method-draft";
+import { draftPct, draftCoverage, DRAFT_FORMAT, type DraftState } from "@/lib/method-draft";
 import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
 import { useT } from "@/lib/language";
@@ -135,7 +135,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
     const run = ++draftRun.current;
     showDraft({ kind, status: "pending", drafts: [] });
     requestMethodDraft(p, kind)
-      .then(drafts => { if (run === draftRun.current) showDraft({ kind, status: "ready", drafts }); })
+      .then(drafts => { if (run === draftRun.current) showDraft({ kind, status: "ready", drafts, format: DRAFT_FORMAT }); })
       .catch(() => { if (run === draftRun.current) showDraft({ kind, status: "failed", drafts: [] }); });
   }
 
@@ -398,7 +398,7 @@ function Generation({ prompt, draft, starting, error, onStart, onEdit }: {
             return (
               <li key={m.label} style={{ "--i": i } as React.CSSProperties}>
                 <span className="cp-gen-m">
-                  <b>{m.label}</b>
+                  <b>{m.heading ?? m.label}</b>
                   <span className="cp-gen-mp" aria-label={tr("{n}% generated", { n: p })}><span className="pct-bar" aria-hidden="true"><i style={{ width: `${p}%` }} /></span>{p}%</span>
                 </span>
                 {m.missing && <span className="cp-gen-mm">{tr("Still missing")}: {m.missing}</span>}

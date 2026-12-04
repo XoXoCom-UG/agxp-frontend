@@ -5,8 +5,8 @@ import Link from "next/link";
 import type { Agent } from "@/lib/agents";
 import { experienceFor, LEVELS } from "@/lib/agent-level";
 import { useMascotLevel } from "@/lib/mascot-level";
-import { groupByType, templateFor, kindFor, holdsSlot } from "@/lib/agent-types";
-import { deliverableFor } from "@/lib/deliverables";
+import { groupByType, templateFor, holdsSlot } from "@/lib/agent-types";
+import { DOCUMENT_NAME } from "@/lib/deliverables";
 import { useT } from "@/lib/language";
 import type { Plan } from "@/lib/plans";
 import { compactNumber, type AgentUsage } from "@/lib/team-stats";
@@ -103,14 +103,6 @@ function CardMenu({ name, archived, onOpen, onToggleArchive }: {
   );
 }
 
-/** What this agent's document is called — its type's (lib/deliverables.ts):
- *  an Idea Plan, a Product Brief, a Change Plan. Every title takes a plain -s. */
-function docLabel(agent: Agent): string {
-  return deliverableFor(agent.type, kindFor(agent)).title;
-}
-function docsLabel(agent: Agent): string {
-  return `${docLabel(agent)}s`;
-}
 
 /** The user's own projects, plus any the shared catalog lists for a seeded agent. */
 function projectTotal(agent: Agent, usage: AgentUsage | undefined): number {
@@ -161,8 +153,8 @@ function AgentCard({ agent, usage, onOpen, onDocs, onToggleArchive }: {
         </div>
         {/* The third number is also the way to every document it wrote. */}
         <button className="agx-docs-btn" onClick={() => onDocs(from())} disabled={docs === 0}
-          aria-label={tr("{docs} by {name}: {n}", { docs: docsLabel(agent), name: agent.name, n: docs })}>
-          <span>{docsLabel(agent)}</span>
+          aria-label={tr("{docs} by {name}: {n}", { docs: DOCUMENT_NAME, name: agent.name, n: docs })}>
+          <span>{DOCUMENT_NAME}</span>
           <b>{docs}</b>
           <IconArrow size={11} />
         </button>
@@ -264,7 +256,7 @@ function useOverlayKeys(onClose: () => void, paused = false) {
 function useDocViewer(agent: Agent, projects: number) {
   const [doc, setDoc] = useState<DeliverableDoc | null>(null);
   const open = (d: AgentDocument) => setDoc({
-    title: d.title, role: agent.type, agentId: agent.id, agentName: agent.name, agentProjects: projects,
+    title: DOCUMENT_NAME, role: agent.type, agentId: agent.id, agentName: agent.name, agentProjects: projects,
     projectName: d.projectName, content: d.content, createdAt: d.createdAt, version: d.version,
   });
   const view = doc && <DeliverableView doc={doc} onClose={() => setDoc(null)} />;
@@ -272,20 +264,20 @@ function useDocViewer(agent: Agent, projects: number) {
 }
 
 /** The list of documents; each opens in the viewer. */
-function DocList({ agent, docs, failed, onOpen }: {
-  agent: Agent; docs: AgentDocument[] | null; failed: boolean; onOpen: (d: AgentDocument) => void;
+function DocList({ docs, failed, onOpen }: {
+  docs: AgentDocument[] | null; failed: boolean; onOpen: (d: AgentDocument) => void;
 }) {
   const tr = useT();
   if (failed) return <p className="agx-info-none">{tr("These couldn't be loaded. Close and reopen to try again.")}</p>;
   if (docs === null) return <p className="agx-info-none">{tr("Loading…")}</p>;
-  if (docs.length === 0) return <p className="agx-info-none">{tr("No {docs} finished yet.", { docs: docsLabel(agent) })}</p>;
+  if (docs.length === 0) return <p className="agx-info-none">{tr("No {docs} finished yet.", { docs: DOCUMENT_NAME })}</p>;
   return (
     <ul>
       {docs.map(d => (
         <li key={d.id}>
           <button type="button" className="agx-info-row" onClick={() => onOpen(d)}>
             <IconDoc size={13} />
-            <span className="agx-info-t">{d.title}</span>
+            <span className="agx-info-t">{DOCUMENT_NAME}</span>
             <span className="agx-info-p">{d.projectName}</span>
             <span className="agx-info-d">{dateStr(d.createdAt)}</span>
           </button>
@@ -310,7 +302,7 @@ function AgentDocs({ agent, usage, motion, onClose, onClosed }: {
       <header className="agx-info-head">
         <AgentMascot role={agent.type} size={40} agentId={agent.id} />
         <div className="agx-info-id">
-          <h3 id={titleId}>{docsLabel(agent)}</h3>
+          <h3 id={titleId}>{DOCUMENT_NAME}</h3>
           <p>{agent.name}{docs && docs.length > 0 ? ` · ${docs.length}` : ""}</p>
         </div>
         <button ref={closeRef} className="agx-info-close" onClick={onClose} aria-label={tr("Close list")}>
@@ -318,7 +310,7 @@ function AgentDocs({ agent, usage, motion, onClose, onClosed }: {
         </button>
       </header>
       <div className="agx-info-body" ref={bodyRef}>
-        <DocList agent={agent} docs={docs} failed={failed} onOpen={viewer.open} />
+        <DocList docs={docs} failed={failed} onOpen={viewer.open} />
       </div>
       {viewer.view}
     </div>
@@ -391,8 +383,8 @@ function AgentInfo({ agent, usage, motion, onClose, onClosed, onToggleArchive }:
         )}
 
         <section className="agx-info-block">
-          <h4>{docsLabel(agent)}</h4>
-          <DocList agent={agent} docs={docs} failed={failed} onOpen={viewer.open} />
+          <h4>{DOCUMENT_NAME}</h4>
+          <DocList docs={docs} failed={failed} onOpen={viewer.open} />
         </section>
 
         {(list.length > 0 || catalog.length > 0) && (
@@ -404,7 +396,7 @@ function AgentInfo({ agent, usage, motion, onClose, onClosed, onToggleArchive }:
                   <Link className="agx-info-row agx-info-proj" href={`/dashboard/project/${p.id}`}>
                     <span className="agx-info-t">{p.name}</span>
                     {p.industry && <span className="agx-info-ind">{p.industry}</span>}
-                    {p.doc && <span className="agx-info-tag"><IconDoc size={11} />{docLabel(agent)}</span>}
+                    {p.doc && <span className="agx-info-tag"><IconDoc size={11} />{DOCUMENT_NAME}</span>}
                     <span className="agx-info-d">{dateStr(p.date)}</span>
                     {p.summary && <span className="agx-info-s">{p.summary}</span>}
                   </Link>

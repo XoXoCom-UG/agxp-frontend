@@ -29,127 +29,67 @@ export interface Spot {
 }
 
 /**
- * In the order you meet them: what is in front of you, then the two panels,
- * then how you talk to them, then where the result comes out, then the
- * things around the edge.
+ * The walk on the start screen: four stops at most (Ana, 2026-12-04, "maxim 4
+ * pasi") — where to write, what helps with it, where your projects are, and
+ * your settings, where this walk lives again.
  */
+export const MAX_SPOTS = 4;
+
 export const TOUR_SPOTS: Spot[] = [
   {
     anchor: "prompt-pad",
-    title: "Write your prompt here",
-    body: "What you want to do, in your own words. Run picks your consultant and drafts its methods right away.",
+    title: "Write what you want to do",
+    body: "In your own words, then press Run. Your consultant is chosen and your document is written from it right away.",
     prefer: "bottom",
   },
   {
     anchor: "prompt-help",
-    title: "Help with the prompt",
-    body: "Prompt Library has lists to fill in and examples, Consulting Methods explains every method, and the quick questions write the prompt for you.",
+    title: "Not sure what to write?",
+    body: "Lists to fill in, every method explained, or six quick questions that write the prompt for you.",
     prefer: "top",
-  },
-  {
-    anchor: "new-task",
-    title: "A new project starts here",
-    body: "It opens an empty Prompt Pad. Nothing is saved until you press Start, so it costs nothing.",
-    prefer: "bottom",
-  },
-  {
-    anchor: "panel-consultant",
-    title: "Your Consultant sits on this side",
-    body: "You write to the Consultant. It guides you through your project and builds your document from what you work out together.",
-    prefer: "right",
-  },
-  {
-    anchor: "composer",
-    title: "Answer here",
-    body: "Type, or press one of the suggested answers above the box. The paper clip takes PDFs and images, and the consultant reads them directly.",
-    prefer: "top",
-  },
-  {
-    anchor: "rail",
-    title: "How much is generated",
-    body: "All your methods together, from your prompt and every answer since. Refine all methods starts the questions for all of them at once.",
-    prefer: "left",
-  },
-  {
-    anchor: "methods",
-    title: "Each method, with how far it is",
-    body: "Open one to see what your prompt gave it and what is still missing. Refine has your consultant explain it and ask what makes it exact.",
-    prefer: "left",
-  },
-  {
-    anchor: "document",
-    title: "The whole document, under the methods",
-    body: "It grows with every answer. Create the full document whenever you want it, and open it to read, export or compare versions.",
-    prefer: "left",
-  },
-  {
-    anchor: "panel-switch",
-    title: "Methods here, the Assistant one tab away",
-    body: "The Assistant explains terms and answers questions without interrupting your consultant. Select any text and press Explain or Ask Assistant to send it there.",
-    prefer: "left",
   },
   {
     anchor: "history",
-    title: "Everything you have worked on",
-    body: "Past projects, their documents, and what state each one is in.",
-    prefer: "bottom",
-  },
-  {
-    anchor: "agents",
-    title: "Your consultants",
-    body: "They level up with every project you finish together, and carry what they learned into the next one.",
-    prefer: "bottom",
-  },
-  {
-    anchor: "plan",
-    title: "What is left of your plan",
-    body: "How many projects you have used. It turns into a link to the plan when you are close.",
+    title: "Your projects",
+    body: "Everything you started, with its document, to pick up where you left off.",
     prefer: "bottom",
   },
   {
     anchor: "account",
-    title: "You, and how it all looks",
-    body: "Your name, the colour, light or dark, and this tour, whenever you want it again.",
+    title: "You, and this walk again",
+    body: "Your name, the colours, light or dark, and this walk whenever you want it.",
     prefer: "left",
   },
 ];
 
 /**
- * The chat walk (lib/tour.ts, CHAT_TOUR_VERSION): who is who, and where to
- * write, then the new parts of the screen (2026-12-04) — the methods with
- * their percentages, the document under them, and the Assistant with Ask on a
- * selection. Anchors are the same ones the long walk uses; a stop whose anchor
- * is not on screen is dropped, exactly as there.
+ * The walk in the first chat (lib/tour.ts, CHAT_TOUR_VERSION): four stops —
+ * who you write to, where, the document beside it with Refine, and the
+ * Assistant. A stop whose anchor is not on screen is dropped.
  */
 export const CHAT_SPOTS: Spot[] = [
   {
     anchor: "panel-consultant",
     title: "Start here: this is your Consultant",
-    body: "You write to the Consultant. It already read your prompt and asks only for what is missing. Nothing else is needed to get a result.",
+    body: "You write to the Consultant. It already read your prompt and asks only for what is missing.",
     prefer: "right",
   },
   {
     anchor: "composer",
     title: "Answer in this box",
-    body: "Type in your own words, or press one of the suggested answers above it. The paper clip takes a PDF or an image if that says it better.",
+    body: "Type in your own words, or press one of the suggested answers above it.",
     prefer: "top",
   },
   {
-    anchor: "methods",
-    title: "Your methods, already drafted",
-    body: "Each one shows how much your prompt could fill in. Open it to see what is missing, and press Refine to make it exact with your consultant.",
-    prefer: "left",
-  },
-  {
     anchor: "document",
-    title: "The document, under the methods",
-    body: "It grows with every answer. Create the full document whenever you are ready.",
+    title: "Your document, method by method",
+    body: "Press Refine on a method and your consultant makes it exact. When it is done, the whole document is rewritten with what you added. Skip for now puts a method aside.",
     prefer: "left",
   },
   {
     anchor: "panel-switch",
     title: "Don't know a word? Ask the Assistant",
-    body: "Select any text in an answer or the document and press Explain. The Assistant answers in its own tab, so your consultant's conversation stays on your project.",
+    body: "Select any text and press Explain. The answer comes in the Assistant tab, so your consultant's conversation stays on your project.",
     prefer: "left",
   },
 ];

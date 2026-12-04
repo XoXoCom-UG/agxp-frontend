@@ -146,6 +146,8 @@ export interface PanelSnapshot {
   station: TopicMarker | null;
   /** The methods the consultant refined in this conversation ([[METHOD:]]), by lowercased label. */
   methods: Record<string, MethodUpdate>;
+  /** Refines the consultant has finished ([[REFINED:]]): each one rewrites the document. */
+  refinedCount: number;
   rail: RailState;
   controls: RailControls;
   busy: boolean;

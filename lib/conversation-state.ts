@@ -76,6 +76,8 @@ export interface ConversationState {
   multi: boolean;
   /** The newest refinement of each method ([[METHOD:]]), by lowercased label. */
   methods: Record<string, MethodUpdate>;
+  /** How many Refines the consultant has finished ([[REFINED:]]). Each one rewrites the document. */
+  refinedCount: number;
 }
 
 export function deriveConversation(entries: Entry[]): ConversationState {
@@ -93,10 +95,15 @@ export function deriveConversation(entries: Entry[]): ConversationState {
     if (pct !== null && station !== null) break;
   }
   // Each method as the consultant last refined it: later replies win.
+  // Answers are counted the way the panel's snapshot counts them (agentTurns),
+  // so a draft written after answer n can tell which refinements it already has.
   const methods: Record<string, MethodUpdate> = {};
-  for (const { m, p } of entries) {
-    if (m.role !== "assistant") continue;
-    for (const u of p.methods ?? []) methods[u.label.trim().toLowerCase()] = u;
+  let refinedCount = 0, answer = 0;
+  for (const e of entries) {
+    if (e.m.role !== "assistant" || e.isError) continue;
+    answer++;
+    for (const u of e.p.methods ?? []) methods[u.label.trim().toLowerCase()] = { ...u, turn: answer };
+    refinedCount += e.p.refined?.length ?? 0;
   }
   // Each regeneration is a full rebuild, so they are numbered versions.
   const docs = entries.filter(e => e.isDoc);
@@ -110,6 +117,7 @@ export function deriveConversation(entries: Entry[]): ConversationState {
     choices: last && !last.isError ? last.p.choices : [],
     multi: !!last && !last.isError && last.p.multi,
     methods,
+    refinedCount,
   };
 }
 

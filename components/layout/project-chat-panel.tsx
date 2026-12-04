@@ -8,7 +8,7 @@ import { loadAgentMemory, memoryLines, EMPTY_MEMORY, type AgentMemory } from "@/
 import { useAuth } from "@/lib/auth-context";
 import { useEntitlement } from "@/lib/entitlement";
 import { memoryAllowed } from "@/lib/memory-pref";
-import { deliverableFor, isDeliverableCommand, skipStationPrompt, discussMethodPrompt, optimizeMethodsPrompt, refineMethodPrompt } from "@/lib/deliverables";
+import { deliverableFor, DOCUMENT_NAME, isDeliverableCommand, skipStationPrompt, discussMethodPrompt, optimizeMethodsPrompt, refineMethodPrompt } from "@/lib/deliverables";
 import { kindFor } from "@/lib/agent-types";
 import { experienceFor } from "@/lib/agent-level";
 import { refreshLevel, useMascotLevel } from "@/lib/mascot-level";
@@ -139,7 +139,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     onActivity?.();
     const preview = previewLine(parsed.text);
     setAnnounce(stopped ? `${agent.name} stopped. ${preview}`
-      : isDoc ? `${agent.name} finished the ${parsed.doc || deliverable.title}.`
+      : isDoc ? `${agent.name} finished the ${DOCUMENT_NAME}.`
       : `${agent.name} replied: ${preview}`);
     // Anything the agent decided to remember shows up in the profile right
     // away, and travels with it into the next project.
@@ -150,7 +150,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     // The document is the moment worth showing — open it right away instead
     // of leaving the user to find a card in the scrollback.
     if (isDoc) {
-      onOpenDoc?.(buildDoc(parsed.text, parsed.doc || deliverable.title, createdAt, version));
+      onOpenDoc?.(buildDoc(parsed.text, DOCUMENT_NAME, createdAt, version));
       mascot.glanceAt("result");
     }
     // The reply is stored before the stream closes, so counting the agent's
@@ -360,7 +360,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
   function docFor(version: number): DeliverableDoc | null {
     const d = docs[version - 1];
-    return d ? buildDoc(d.p.text, d.p.doc || deliverable.title, d.m.created_at, version) : null;
+    return d ? buildDoc(d.p.text, DOCUMENT_NAME, d.m.created_at, version) : null;
   }
   function openVersion(version: number) {
     const doc = docFor(version);
@@ -401,11 +401,11 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
   const currentDoc = useMemo<DeliverableDoc | null>(() => {
     const d = docs[currentVersion - 1];
     return d ? {
-      title: d.p.doc || deliverable.title, role, agentId: agent.id, agentName: agent.name,
+      title: DOCUMENT_NAME, role, agentId: agent.id, agentName: agent.name,
       agentProjects: totalProjects, projectName: project.name, content: d.p.text,
       createdAt: d.m.created_at, version: currentVersion,
     } : null;
-  }, [docs, currentVersion, deliverable.title, role, agent.id, agent.name, totalProjects, project.name]);
+  }, [docs, currentVersion, role, agent.id, agent.name, totalProjects, project.name]);
   // One object whose identity never changes; what it calls is read at call time.
   const fns = useRef<RailControls>({
     generate: () => {}, regenerate: () => {}, openVersion: () => {}, restoreVersion: () => {}, skip: () => {}, discuss: () => {}, optimize: () => {}, refine: () => {},
@@ -443,15 +443,15 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     const lastLine = (last && previewLine(last.p.text)) || OPENING[role];
     snapCb.current?.({
       name: agent.name, transcript: peerTranscript(turns, agent.name), lastLine, loaded,
-      agentTurns: answers.length, docCount: docs.length, pct, station, methods: convo.methods,
+      agentTurns: answers.length, docCount: docs.length, pct, station, methods: convo.methods, refinedCount: convo.refinedCount,
       rail: {
-        title: deliverable.title, totalStations, stationIdx, stationLabel, currentDoc,
+        title: DOCUMENT_NAME, totalStations, stationIdx, stationLabel, currentDoc,
         version: currentVersion, restored: restoredVersion !== null, versions, canSkip,
       },
       controls, busy: sending,
     });
   }, [entries, loaded, sending, agent.name, role, docs.length, pct, station, deliverable.title, totalStations,
-      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip, convo.methods]);
+      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip, convo.methods, convo.refinedCount]);
 
   const busy = sending || !!leavingId;
 
@@ -508,7 +508,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
         {entries.map((entry, i) => (
           <ChatMessage key={entry.m.id} entry={entry}
-            agentName={agent.name} docTitle={deliverable.title}
+            agentName={agent.name} docTitle={DOCUMENT_NAME}
             isNew={i >= chat.historyCount && !chat.streamedIds.has(entry.m.id)}
             isLeaving={entry.m.id === leavingId}
             isLast={i === lastAssistantIdx}
@@ -523,7 +523,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
         {sending && (
           <ChatStreaming streamText={streamText} agentName={agent.name}
-            docTitle={deliverable.title} waitingLong={chat.waitingLong} />
+            docTitle={DOCUMENT_NAME} waitingLong={chat.waitingLong} />
         )}
       </div>
 

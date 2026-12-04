@@ -1,4 +1,4 @@
-import type { DraftState } from "./method-draft.ts";
+import { DRAFT_FORMAT, type DraftState } from "./method-draft.ts";
 
 /**
  * Where a project's method draft is kept: this browser, under the account
@@ -26,7 +26,7 @@ export function saveDraft(projectId: string, draft: DraftState, storage: Pick<St
   try {
     const all = read(storage);
     delete all[projectId]; // re-insert last: insertion order is the age
-    all[projectId] = { kind: draft.kind, status: draft.status, drafts: draft.drafts, basis: draft.basis };
+    all[projectId] = { kind: draft.kind, status: draft.status, drafts: draft.drafts, basis: draft.basis, refinedBasis: draft.refinedBasis, skipped: draft.skipped, format: draft.format };
     const ids = Object.keys(all);
     for (const id of ids.slice(0, Math.max(0, ids.length - KEEP))) delete all[id];
     storage.setItem(DRAFT_KEY, JSON.stringify(all));
@@ -35,5 +35,6 @@ export function saveDraft(projectId: string, draft: DraftState, storage: Pick<St
 
 export function loadDraft(projectId: string, storage: Pick<Storage, "getItem"> = window.localStorage): DraftState | null {
   const d = read(storage)[projectId];
-  return d && d.status === "ready" && Array.isArray(d.drafts) && typeof d.kind === "string" ? d : null;
+  // A draft from before the whole-document format is written again rather than shown half-matching.
+  return d && d.status === "ready" && d.format === DRAFT_FORMAT && Array.isArray(d.drafts) && typeof d.kind === "string" ? d : null;
 }

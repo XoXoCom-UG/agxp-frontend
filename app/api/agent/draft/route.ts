@@ -5,8 +5,8 @@ import { ipGate } from "@/lib/ip-gate";
 import { allowanceFor, blocked, beginAiCall, settleAiCall, takeRateSlot, type SpentTokens } from "@/lib/entitlement-server";
 import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax, cleanKind } from "@/lib/chat-input";
-import { deliverableFor } from "@/lib/deliverables";
-import { draftSystemPrompt, parseDraftReply, MAX_DRAFT_METHODS } from "@/lib/method-draft";
+import { deliverableFor, documentDraftPrompt } from "@/lib/deliverables";
+import { parseDocumentDraft } from "@/lib/method-draft";
 
 /**
  * The first draft of every method (meeting 2026-11-20): started by the Prompt
@@ -15,10 +15,14 @@ import { draftSystemPrompt, parseDraftReply, MAX_DRAFT_METHODS } from "@/lib/met
  * "title" lease kind and rate bucket, because the lease table only knows 'chat'
  * and 'title' (migration 0021) and this is a small call at the same price.
  */
+// A whole formatted document of up to 17 methods takes longer than the
+// platform's default limit; the lease (migration 0021) outlives this anyway.
+export const maxDuration = 120;
+
 const MODELS = ["claude-haiku-5-5", "claude-sonnet-5"];
 const MAX_PROMPT_CHARS = 6000;
-// Every method of the longest agenda (17) with its text, percentage and gap.
-const MAX_OUTPUT_TOKENS = 4500;
+// The whole document, every section with its visual block, of the longest agenda.
+const MAX_OUTPUT_TOKENS = 9000;
 
 const hits = new Map<string, number[]>();
 function overLimit(userId: string): boolean {
@@ -48,9 +52,9 @@ export async function POST(req: NextRequest) {
   if (prompt.length > MAX_PROMPT_CHARS) {
     return fail(413, "bad_request", `That is too long. Keep it under ${MAX_PROMPT_CHARS.toLocaleString("en")} characters.`);
   }
-  // The consultant's own agenda; an unknown type is the role's default.
-  const stations = deliverableFor("consultant", cleanKind(typeof body?.kind === "string" ? body.kind : "") || null)
-    .stations.slice(0, MAX_DRAFT_METHODS).map(s => ({ label: s.label, goal: s.goal }));
+  // The consultant's own document; an unknown type is the role's default.
+  const deliverable = deliverableFor("consultant", cleanKind(typeof body?.kind === "string" ? body.kind : "") || null);
+  const titles = deliverable.sections.map(x => x.title);
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return fail(500, "not_configured", "The assistant isn't configured on the server yet.");
@@ -59,7 +63,7 @@ export async function POST(req: NextRequest) {
   const hit = blocked(allowance);
   if (hit) return fail(402, hit.kind, hit.message);
 
-  const system = draftSystemPrompt(stations);
+  const system = documentDraftPrompt(deliverable);
   const content = `Anfrage des Nutzers:\n\n${prompt}`;
   const reserve = 2 * reserveMicroUsd(estimateInputTokens({ chars: system.length + content.length }), MAX_OUTPUT_TOKENS);
   const admitted = await beginAiCall(allowance, userId, "title", reserve);
@@ -86,7 +90,7 @@ export async function POST(req: NextRequest) {
         spent.cacheRead += u.cache_read_input_tokens ?? 0;
         spent.cacheWrite += u.cache_creation_input_tokens ?? 0;
 
-        const drafts = parseDraftReply(text, stations);
+        const drafts = parseDocumentDraft(text, titles);
         if (drafts) return NextResponse.json({ drafts });
         lastError = new Error("unreadable reply");
       } catch (err) {

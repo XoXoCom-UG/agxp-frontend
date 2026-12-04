@@ -14,7 +14,10 @@
  */
 
 export interface MethodDraft {
+  /** The section's title in the deliverable (lib/deliverables.ts): its key. */
   label: string;
+  /** The heading as the document wrote it, in the person's language. */
+  heading?: string;
   /** What the method already says for this project, from the prompt alone. */
   text: string;
   /**
@@ -37,7 +40,69 @@ export interface DraftState {
   basis?: number;
   /** A newer draft is being written from the conversation; the one shown stays until it lands. */
   updating?: boolean;
+  /** How many finished Refines it already contains; one more rewrites it (Ana, 2026-12-04). */
+  refinedBasis?: number;
+  /** Methods put aside with "Skip for now"; they stay out of the way until brought back. */
+  skipped?: string[];
+  /** 2: the whole document, section by section (2026-12-04). Older drafts are written again. */
+  format?: number;
 }
+
+export const DRAFT_FORMAT = 2;
+
+/** A section's body may be long: visual blocks, a table and bullets. */
+export const MAX_SECTION_TEXT = 6000;
+
+/**
+ * The document a draft reply wrote, cut into its sections (Ana, 2026-12-04).
+ * Each "##" heading is one section of the deliverable — matched by its title,
+ * else by its place, since the heading is translated into the person's
+ * language — with the [[STATUS: NN | missing]] line under it read out. Other
+ * markers are dropped. A reply cut off at the token limit keeps every section
+ * it reached. Null when no section came back.
+ */
+export function parseDocumentDraft(text: string, titles: string[]): MethodDraft[] | null {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const found: { heading: string; lines: string[] }[] = [];
+  for (const line of lines) {
+    const h = /^##\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h && !line.startsWith("###")) found.push({ heading: h[1].replace(/\[\[|\]\]/g, "").trim(), lines: [] });
+    else if (found.length) found[found.length - 1].lines.push(line);
+  }
+  const out: MethodDraft[] = [];
+  const used = new Set<string>();
+  found.forEach((sec, i) => {
+    const exact = titles.find(t => t.toLowerCase() === sec.heading.toLowerCase() && !used.has(t));
+    const label = exact ?? (titles[i] && !used.has(titles[i]) ? titles[i] : undefined);
+    if (!label) return;
+    let pct: number | undefined, missing: string | undefined;
+    const body: string[] = [];
+    for (const l of sec.lines) {
+      const st = /^\s*\[\[STATUS:\s*([^\]]*)\]\]\s*$/i.exec(l);
+      if (st && pct === undefined) {
+        const [n, ...rest] = st[1].split("|");
+        const p = cleanPct(n);
+        if (p !== null) pct = p;
+        const m = cleanText(rest.join("|"), MAX_DRAFT_MISSING);
+        if (m && p !== 100) missing = m;
+        continue;
+      }
+      // Any other marker line is the model talking to the app, not the document.
+      if (/^\s*\[\[[A-Z+]+:?[^\]]*\]\]\s*$/.test(l)) continue;
+      body.push(l.replace(/\[\[[A-Z+]+:[^\]]*\]\]/g, ""));
+    }
+    const textOut = body.join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_SECTION_TEXT);
+    if (!textOut && pct === undefined) return;
+    used.add(label);
+    out.push({ label, heading: sec.heading, text: textOut, ...(pct !== undefined ? { pct } : {}), ...(missing ? { missing } : {}) });
+  });
+  // In the document's own order, whatever order they were matched in.
+  out.sort((a, b) => titles.indexOf(a.label) - titles.indexOf(b.label));
+  return out.length ? out : null;
+}
+
+/** Where the conversation stood when the draft was last asked for. */
+export interface DraftTry { answers: number; refined: number }
 
 /** After this many new consultant answers the draft is written again from the conversation. */
 export const DRAFT_REFRESH_EVERY = 3;
@@ -59,15 +124,19 @@ export function draftSource(transcript: string, max = MAX_DRAFT_SOURCE): string 
 /**
  * Should the Methods panel write the draft (again) now? When there is none
  * for this consultant — from the first prompt on, before any answer — when the
- * last one failed and the conversation has moved on since, or when enough
- * answers came after it. Never while one is being written.
+ * last one failed and the conversation has moved on since, when a Refine was
+ * finished since, or when enough answers came after it. Never while one is
+ * being written.
  */
-export function draftDue(d: DraftState | null, kind: string, answers: number, lastTry: number | null): boolean {
-  // Already tried at this point of the conversation: wait for the next answer.
-  if (lastTry !== null && answers <= lastTry) return false;
+export function draftDue(d: DraftState | null, kind: string, answers: number, refined: number, lastTry: DraftTry | null): boolean {
+  // Already tried at this point of the conversation: wait for it to move on.
+  if (lastTry && answers <= lastTry.answers && refined <= lastTry.refined) return false;
   if (!d || d.kind !== kind) return true;
   if (d.status === "pending" || d.updating) return false;
+  if (d.status === "ready" && d.format !== DRAFT_FORMAT) return true;
   if (d.status === "failed" || d.drafts.length === 0) return true;
+  // A Refine was finished: the whole document is written again with what it added.
+  if (refined > (d.refinedBasis ?? 0)) return true;
   return answers - (d.basis ?? 0) >= DRAFT_REFRESH_EVERY;
 }
 
@@ -75,7 +144,7 @@ export interface DraftStation { label: string; goal: string }
 
 /** Every method gets its first draft and percentage (2026-12-04); 18 covers the longest agenda, with room. */
 export const MAX_DRAFT_METHODS = 18;
-export const MAX_DRAFT_TEXT = 420;
+export const MAX_DRAFT_TEXT = 900;
 export const MAX_DRAFT_MISSING = 160;
 
 export function draftSystemPrompt(stations: DraftStation[]): string {
@@ -83,9 +152,15 @@ export function draftSystemPrompt(stations: DraftStation[]): string {
   return (
     "Du schreibst für einen Berater den ersten Entwurf seiner Methoden. Der Nutzer beschreibt, was er vorhat — " +
     "manchmal als Gesprächsverlauf mit dem Berater; dann zählt nur, was der Nutzer gesagt oder bestätigt hat. " +
-    "Zu jeder Methode dieser Liste schreibst du, was sie für DIESES Projekt schon ergibt — zwei bis drei kurze " +
-    "Sätze, nur aus dem, was der Nutzer gesagt hat. Erfinde nichts, keine Zahlen, keine Namen. Weiß der Text " +
-    'nichts dazu, beginnt der Text mit „offen: “ und sagt in einem Satz, worum es bei der Methode gehen wird.\n' +
+    "Zu jeder Methode dieser Liste schreibst du, was sie für DIESES Projekt schon ergibt, nur aus dem, was der " +
+    "Nutzer gesagt hat. Erfinde nichts, keine Zahlen, keine Namen. Weiß der Text nichts dazu, beginnt der Text " +
+    'mit „offen: “ und sagt in einem Satz, worum es bei der Methode gehen wird.\n' +
+    // Ana, 2026-12-04: the document is shown as it is — there is no "format it"
+    // step after — so the draft arrives already formatted.
+    "Der Text ist FERTIG FORMATIERTES Markdown, so wie er im Dokument steht: 2 bis 5 kurze Bullets (`- `), " +
+    "die Schlüsselbegriffe **fett**. Wo die Methode von Natur aus eine Tabelle ist (Ziele, Risiken, Stakeholder, " +
+    "Vergleiche, Zeitplan), stattdessen eine kleine Markdown-Tabelle mit höchstens 4 Spalten und 5 Zeilen. Keine " +
+    "Überschriften, keine Code-Blöcke, keine Bilder, keine Links. Zeilenumbrüche im JSON als \\n.\n" +
     'Zu jeder Methode außerdem: "pct" — wie viel von dem, was die Methode braucht, der Text des Nutzers schon ' +
     "liefert, 0 bis 100 in 5er-Schritten (0 = nichts, 100 = alles da; sei streng, ein Ziel ohne Zahl ist kein " +
     'fertiges Ziel). "missing" — was noch fehlt, als kurze Aufzählung in EINER Zeile (höchstens 12 Wörter); ' +
@@ -107,6 +182,28 @@ function jsonObject(text: string): unknown {
 /** A draft line: one paragraph, no markers, no markup that could pass for the app's own. */
 function cleanText(raw: string, max = MAX_DRAFT_TEXT): string {
   return raw.replace(/\[\[|\]\]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * A method's text as the document shows it: Markdown kept (bullets, bold, a
+ * small table), but nothing that could pass for the document's own structure
+ * or for the app — no markers, no headings, no code fences — and within the
+ * length. lib/markdown.ts escapes the rest when it draws it.
+ */
+export function cleanDraftMarkdown(raw: string, max = MAX_DRAFT_TEXT): string {
+  const text = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/\[\[|\]\]/g, "")
+    .replace(/```[^\n]*\n?/g, "")
+    .replace(/^\s{0,3}#{1,6}\s+(.*)$/gm, "**$1**")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (text.length <= max) return text;
+  // Cut at a line, not inside a bullet or a table row.
+  const cut = text.slice(0, max);
+  const at = cut.lastIndexOf("\n");
+  return (at > max / 2 ? cut.slice(0, at) : cut).trim();
 }
 
 /** A model's percentage, as the app shows it: 0-100 in steps of 5; null when it is no number. */
@@ -178,7 +275,7 @@ export function parseDraftReply(text: string, stations: DraftStation[]): MethodD
     if (!item || typeof item.label !== "string" || typeof item.text !== "string") continue;
     const asked = item.label.trim().toLowerCase();
     const station = stations.find(s => s.label.toLowerCase() === asked);
-    const body = cleanText(item.text);
+    const body = cleanDraftMarkdown(item.text);
     if (!station || !body || found.has(station.label)) continue;
     const draft: MethodDraft = { label: station.label, text: body };
     const pct = cleanPct(item.pct);

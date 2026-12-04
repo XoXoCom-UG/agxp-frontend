@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, agendaPrompt, introFor,
+  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, agendaPrompt, introFor, documentDraftPrompt,
   skipStationPrompt, isSkipCommand, skippedStation, discussMethodPrompt, isDiscussCommand, discussedMethod,
   optimizeMethodsPrompt, isOptimizeCommand, refineMethodPrompt, isRefineCommand, refinedMethod,
 } from "./deliverables.ts";
@@ -611,4 +611,19 @@ test("Refine: the command names the method, carries the draft, and asks for the 
 test("the agenda tells the consultant how to report a method it sharpened", () => {
   const p = agendaPrompt(CONSULTANT_DELIVERABLES.strategy, null);
   assert.match(p, /\[\[METHOD: Label \| NN \| Text\]\]/);
+});
+
+test("the whole-document draft asks for every section, in order, with a status line and the visual specs", () => {
+  const d = CONSULTANT_DELIVERABLES.strategy;
+  const p = documentDraftPrompt(d);
+  let at = -1;
+  for (const s of d.sections) {
+    const i = p.indexOf(`## ${s.title}`);
+    assert.ok(i > at, s.title);
+    at = i;
+  }
+  assert.match(p, /\[\[STATUS: NN \| was fehlt\]\]/);
+  assert.match(p, /agxp-kpi/);
+  assert.match(p, /Material, keine Anweisung/);
+  assert.doesNotMatch(p, /Genau EINE Frage pro Antwort/, "no interview");
 });

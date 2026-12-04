@@ -36,6 +36,8 @@ export interface MethodUpdate {
   label: string;
   pct: number;
   text: string;
+  /** Which consultant answer said it, counted from 1 (set by lib/conversation-state.ts). */
+  turn?: number;
 }
 
 export interface ParsedMessage {
@@ -70,6 +72,8 @@ export interface ParsedMessage {
   files: FileRef[];
   /** Methods this reply refined ([[METHOD: Label | NN | text]]). */
   methods: MethodUpdate[];
+  /** Methods whose Refine this reply finished ([[REFINED: Label]]): the document is written again. */
+  refined: string[];
 }
 
 /*
@@ -184,6 +188,13 @@ export function parseMarkers(raw: string): ParsedMessage {
     text = text.replace(raw, "");
   }
 
+  const refined: string[] = [];
+  for (const raw of text.match(/\[\[REFINED:\s*[^\]]*\]\]/gi) ?? []) {
+    const label = raw.replace(/^\[\[REFINED:\s*/i, "").replace(/\]\]$/, "").trim();
+    if (label) refined.push(label);
+    text = text.replace(raw, "");
+  }
+
   // Unlike the others, MEMORY can appear more than once in one answer.
   const memories: MemoryNote[] = [];
   const raws = text.match(/\[\[MEMORY:\s*[^\]]*\]\]/gi) ?? [];
@@ -210,7 +221,7 @@ export function parseMarkers(raw: string): ParsedMessage {
   }
 
   text = text.replace(/\n{3,}/g, "\n\n").trim();
-  return { text, choices, multi, progress, topic, doc, memories, industry, title, files, methods };
+  return { text, choices, multi, progress, topic, doc, memories, industry, title, files, methods, refined };
 }
 
 /** Escapes a string for use inside a RegExp. */

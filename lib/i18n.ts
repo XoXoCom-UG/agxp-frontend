@@ -947,6 +947,16 @@ export const DE: Record<string, string> = {
   "The steps you work through, ticked off as you go. Once there is enough, you can ask for the document from here.": "Die Schritte, die du durcharbeitest, werden abgehakt. Sobald genug da ist, kannst du das Dokument von hier aus anfordern.",
 
   // Methods with percentages, Refine, Ask Assistant (Ana, 2026-12-04)
+  "Consulting Methods generated": "Consulting Methods erstellt",
+  "Earlier document generated": "Früheres Dokument erstellt",
+  "Writing your document…": "Dein Dokument wird geschrieben…",
+  "Rewriting with what you added…": "Wird mit deinen Ergänzungen neu geschrieben…",
+  "{n}% complete": "{n} % fertig",
+  "Full document": "Vollständiges Dokument",
+  "Skipped for now": "Vorerst übersprungen",
+  "Bring back": "Zurückholen",
+  "Not covered yet.": "Noch offen.",
+  "Skip for now": "Vorerst überspringen",
   "Updating from your answers…": "Wird aus deinen Antworten aktualisiert…",
   "Generated from your conversation": "Aus eurem Gespräch erstellt",
   "Updating…": "Wird aktualisiert…",

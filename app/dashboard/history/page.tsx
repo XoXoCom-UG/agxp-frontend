@@ -367,7 +367,8 @@ function ProjectHistory() {
     key: k,
     // The Consultant's document is named by its type (Transformation Concept,
     // Architecture Blueprint, Adoption Plan), so the filter names the role.
-    label: tr(k === "none" ? "Not generated yet" : k === "consultant" ? "Consultant document generated" : "Change Plan generated"),
+    // One name for the document (2026-12-04); the old Coach's documents are only "earlier".
+    label: tr(k === "none" ? "Not generated yet" : k === "consultant" ? "Consulting Methods generated" : "Earlier document generated"),
     n: inStatus.filter(p => hasDoc(p, k)).length,
   })).filter(it => it.n > 0);
   const inPeriod = (p: Project, k: Period) => now - new Date(p.last_activity_at).getTime() <= PERIODS.find(x => x.key === k)!.days * DAY;

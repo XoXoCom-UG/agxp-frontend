@@ -222,7 +222,8 @@ export function ChatMessage({ entry, agentName, docTitle, isNew, isLeaving, isLa
 
   // A generated document is a document, not a 2000-word chat bubble.
   if (entry.isDoc) {
-    const title = p.doc || docTitle;
+    // The name the person sees, never the type's title the marker carries.
+    const title = docTitle;
     const sections = (p.text.match(/^##\s+\S/gm) ?? []).length;
     return (
       <div className={`msg-agent${cls}`}>

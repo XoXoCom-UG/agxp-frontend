@@ -34,7 +34,8 @@
 // 4: the tour of the new journey (Ana, 2026-12-04) — Prompt Pad, methods with
 // percentages, Refine, the document under the methods, Ask Assistant.
 // 5: only the walk on the real screen, no stage before it (Ana, 2026-12-04).
-export const TOUR_VERSION = 5;
+// 6: four stops at most (2026-12-04).
+export const TOUR_VERSION = 6;
 
 /** The metadata key on the account, and the mirror key in this browser. */
 export const TOUR_META_KEY = "agxp_tour";
@@ -107,7 +108,8 @@ export function clearLocalTour(): void {
  * and the reverse. Same two homes as the big tour, for the same reasons.
  */
 // 2: methods with percentages, the document, the Assistant (2026-12-04).
-export const CHAT_TOUR_VERSION = 2;
+// 3: the document of methods with Refine and Skip for now (2026-12-04).
+export const CHAT_TOUR_VERSION = 3;
 export const CHAT_TOUR_META_KEY = "agxp_chat_tour";
 const CHAT_LOCAL_KEY = "agxp.chat-tour";
 

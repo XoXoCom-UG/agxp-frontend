@@ -17,7 +17,7 @@ import { ProjectChatPanel, type AskRequest } from "@/components/layout/project-c
 import { SelectionAsk } from "@/components/layout/selection-ask";
 import { StartWorkspace, type Activation } from "@/components/layout/prompt-pad";
 import { activateTeam } from "@/lib/start-flow";
-import { draftDue, draftSource, type DraftState } from "@/lib/method-draft";
+import { draftDue, draftSource, DRAFT_FORMAT, type DraftState, type DraftTry } from "@/lib/method-draft";
 import { requestMethodDraft } from "@/lib/start-flow";
 import { saveDraft, loadDraft } from "@/lib/method-draft-store";
 import { MethodsPanel } from "@/components/layout/methods-panel";
@@ -326,7 +326,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
         && old.agentTurns === s.agentTurns && old.docCount === s.docCount
         && old.pct === s.pct && old.station?.index === s.station?.index
         && old.station?.total === s.station?.total && old.station?.label === s.station?.label
-        && old.controls === s.controls && old.methods === s.methods && sameRail(old.rail, s.rail)) return prev;
+        && old.controls === s.controls && old.methods === s.methods && old.refinedCount === s.refinedCount && sameRail(old.rail, s.rail)) return prev;
       return { ...prev, [role]: s };
     });
   }, []);
@@ -362,7 +362,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
    * so the document grows with them. The one on screen stays until the new one
    * lands; a failure keeps it and tries again only after the next answer.
    */
-  const draftTry = useRef<number | null>(null);
+  const draftTry = useRef<DraftTry | null>(null);
   const consultantSnap = snaps.consultant;
   const draftKind = (() => {
     const a = agents.find(x => x.id === project?.consultant_agent_id);
@@ -373,13 +373,14 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     // From the first prompt on: the transcript has it as soon as Start sent it,
     // and the draft is its own small request, so it need not wait for the answer.
     if (!started || !draftKind || !s?.loaded || !s.transcript) return;
-    if (!draftDue(draft, draftKind, s.agentTurns, draftTry.current)) return;
+    const refined = s.refinedCount ?? 0;
+    if (!draftDue(draft, draftKind, s.agentTurns, refined, draftTry.current)) return;
     const basis = s.agentTurns;
-    draftTry.current = basis;
+    draftTry.current = { answers: basis, refined };
     const kind = draftKind;
-    setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: true } : { kind, status: "pending", drafts: [] }));
+    setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: true } : { kind, status: "pending", drafts: [], skipped: d?.kind === kind ? d.skipped : undefined }));
     requestMethodDraft(draftSource(s.transcript), kind)
-      .then(drafts => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "ready", drafts, basis })))
+      .then(drafts => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "ready", drafts, basis, refinedBasis: refined, skipped: d?.skipped, format: DRAFT_FORMAT })))
       .catch(() => setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: false } : { kind, status: "failed", drafts: [] })));
   }, [started, draftKind, consultantSnap, draft]);
 
@@ -764,6 +765,15 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
               deliverable={deliverableFor("consultant", consultantAgent ? kindFor(consultantAgent) : null)}
               draft={draft && consultantAgent && draft.kind === kindFor(consultantAgent) ? draft : null}
               snap={snaps.consultant}
+              onSkip={(label, on) => setDraft(d => {
+                // Kept with the document, so a rewrite and the next visit both remember it.
+                const kind = consultantAgent ? kindFor(consultantAgent) : d?.kind;
+                if (!kind) return d;
+                const base: DraftState = d && d.kind === kind ? d : { kind, status: "failed", drafts: [] };
+                const now = new Set(base.skipped ?? []);
+                if (on) now.add(label); else now.delete(label);
+                return { ...base, skipped: [...now] };
+              })}
               onOpenDoc={setOpenDoc}
               onMinimise={() => { setUnfolding(false); setCoachMode("min"); }} />
             {panelFor("coach")}
