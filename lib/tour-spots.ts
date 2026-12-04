@@ -29,97 +29,67 @@ export interface Spot {
 }
 
 /**
- * In the order you meet them: what is in front of you, then the two panels,
- * then how you talk to them, then where the result comes out, then the
- * things around the edge.
+ * The walk on the start screen: four stops at most (Ana, 2026-12-04, "maxim 4
+ * pasi") — where to write, what helps with it, where your projects are, and
+ * your settings, where this walk lives again.
  */
+export const MAX_SPOTS = 4;
+
 export const TOUR_SPOTS: Spot[] = [
   {
-    anchor: "new-task",
-    title: "Start a task here",
-    body: "Every piece of work begins here. Nothing is created until you actually pick an agent, so pressing it costs nothing.",
+    anchor: "prompt-pad",
+    title: "Write what you want to do",
+    body: "In your own words, then press Run. Your consultant is chosen and your document is written from it right away.",
     prefer: "bottom",
   },
   {
-    anchor: "panel-consultant",
-    title: "Your Consultant sits on this side",
-    body: "This half is one conversation, working toward the Transformation Concept.",
-    prefer: "right",
-  },
-  {
-    anchor: "panel-switch",
-    title: "Methods here, the Coach one tab away",
-    body: "While you talk to the Consultant, this side shows what is being built. Open Coach for a second conversation and a second document — both stay live, and switching never loses what you typed.",
-    prefer: "left",
-  },
-  {
-    anchor: "composer",
-    title: "Answer here",
-    body: "Type, or press one of the suggested answers above the box. The paper clip takes PDFs and images — the agents read them directly.",
+    anchor: "prompt-help",
+    title: "Not sure what to write?",
+    body: "Lists to fill in, every method explained, or six quick questions that write the prompt for you.",
     prefer: "top",
   },
   {
-    anchor: "rail",
-    title: "How far along you are",
-    body: "The steps you work through, and the document as it fills in. This is also where you generate it once there is enough.",
-    prefer: "left",
-  },
-  {
     anchor: "history",
-    title: "Everything you have worked on",
-    body: "Past projects, their documents, and what state each one is in.",
-    prefer: "bottom",
-  },
-  {
-    anchor: "agents",
-    title: "The agents you have trained",
-    body: "They level up with every project you finish together, and carry what they learned into the next one.",
-    prefer: "bottom",
-  },
-  {
-    anchor: "plan",
-    title: "What is left of your plan",
-    body: "How many projects you have used. It turns into a link to the plan when you are close.",
+    title: "Your projects",
+    body: "Everything you started, with its document, to pick up where you left off.",
     prefer: "bottom",
   },
   {
     anchor: "account",
-    title: "You, and how it all looks",
-    body: "Your name, the colour, light or dark — and this tour, whenever you want it again.",
+    title: "You, and this walk again",
+    body: "Your name, the colours, light or dark, and this walk whenever you want it.",
     prefer: "left",
   },
 ];
 
 /**
- * The chat walk (lib/tour.ts, CHAT_TOUR_VERSION): who is who, and where to
- * write. Four stops, in the order a first-time user's eyes go — the agent they
- * are talking to, the box, the second agent, and how far along they are.
- * Anchors are the same ones the long walk uses; a stop whose anchor is not on
- * screen is dropped, exactly as there.
+ * The walk in the first chat (lib/tour.ts, CHAT_TOUR_VERSION): four stops —
+ * who you write to, where, the document beside it with Refine, and the
+ * Assistant. A stop whose anchor is not on screen is dropped.
  */
 export const CHAT_SPOTS: Spot[] = [
   {
     anchor: "panel-consultant",
     title: "Start here: this is your Consultant",
-    body: "You write to the Consultant. It guides you through your project step by step and builds your document from what you work out together. Nothing else is needed to get a result.",
+    body: "You write to the Consultant. It already read your prompt and asks only for what is missing.",
     prefer: "right",
   },
   {
     anchor: "composer",
     title: "Answer in this box",
-    body: "Type in your own words, or press one of the suggested answers above it. The paper clip takes a PDF or an image if that says it better.",
+    body: "Type in your own words, or press one of the suggested answers above it.",
     prefer: "top",
   },
   {
-    anchor: "panel-switch",
-    title: "The Coach is the second agent",
-    body: "The Coach looks after the people side — who is affected and how the rollout lands — in a conversation of its own. Open it when you want that. Methods shows the work taking shape.",
+    anchor: "document",
+    title: "Your document, method by method",
+    body: "Press Refine on a method and your consultant makes it exact. When it is done, the whole document is rewritten with what you added. Skip for now puts a method aside.",
     prefer: "left",
   },
   {
-    anchor: "rail",
-    title: "How far along you are",
-    body: "The steps you work through, ticked off as you go. Once there is enough, you can ask for the document from here.",
+    anchor: "panel-switch",
+    title: "Don't know a word? Ask the Assistant",
+    body: "Select any text and press Explain. The answer comes in the Assistant tab, so your consultant's conversation stays on your project.",
     prefer: "left",
   },
 ];

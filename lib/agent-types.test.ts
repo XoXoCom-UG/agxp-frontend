@@ -157,9 +157,23 @@ const SHEET: Record<string, string[]> = {
     "Role Matrix", "Fear & Myth Board", "Champion Network", "Win Wall", "Training & Communication Plan", "Adoption KPIs"],
 };
 
+/** The Coach's methods, every consultant's since 2026-12-04 except the Change Manager's (migration 0036). */
+const PEOPLE = "People & Change";
+
 test("each type carries exactly the methods the sheet gives it", () => {
   for (const t of professional) {
-    assert.deepEqual([...t.primary, ...t.secondary].sort(), [...SHEET[t.id]].sort(), t.id);
+    const sheet = t.id === "change" ? SHEET[t.id] : [...SHEET[t.id], PEOPLE];
+    assert.deepEqual([...t.primary, ...t.secondary].sort(), [...sheet].sort(), t.id);
+  }
+});
+
+test("People & Change is every consultant's but the Change Manager's, never leading, and created by 0036", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0036_people_change_method.sql", import.meta.url), "utf8");
+  assert.ok(sql.includes(`('${PEOPLE}',`));
+  for (const t of TYPE_CATALOG.consultant) {
+    assert.equal(t.secondary.includes(PEOPLE), t.id !== "change", t.id);
+    assert.ok(!t.primary.includes(PEOPLE), t.id);
+    if (t.id !== "change") assert.ok(sql.includes(`'${t.sub.toLowerCase()}'`), `${t.id}: existing agents are linked`);
   }
 });
 
@@ -205,7 +219,7 @@ test("migration 0024 creates every method of every type, and relinks every tagli
   const q = (x: string) => x.replace(/'/g, "''");
   for (const t of professional) {
     assert.ok(sql.includes(`'${q(t.sub.toLowerCase())}'`), `${t.id}: tagline`);
-    for (const m of [...t.primary, ...t.secondary]) {
+    for (const m of [...t.primary, ...t.secondary].filter(x => x !== PEOPLE)) {
       assert.ok(sql.includes(`('${q(m)}',`), `${t.id}: ${m} is not created`);
       assert.ok(sql.includes(`('${q(t.sub.toLowerCase())}', '${q(m)}')`), `${t.id}: ${m} is not linked`);
     }
@@ -214,7 +228,7 @@ test("migration 0024 creates every method of every type, and relinks every tagli
 
 test("migration 0028 creates the methods only the simple consultants have, and no other method is missing", () => {
   const sql0028 = readFileSync(new URL("../supabase/migrations/0028_mainstream_consultants.sql", import.meta.url), "utf8");
-  const earlier = ["0016_consultant_methods.sql", "0024_all_consultant_types.sql"]
+  const earlier = ["0016_consultant_methods.sql", "0024_all_consultant_types.sql", "0036_people_change_method.sql"]
     .map(f => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8")).join("\n");
   const q = (x: string) => x.replace(/'/g, "''");
   for (const t of recommended) {
@@ -234,7 +248,9 @@ test("migration 0028 creates the methods only the simple consultants have, and n
 test("a simple consultant leads with its own three methods and has few of them", () => {
   for (const t of recommended) {
     assert.equal(t.primary.length, 3, t.id);
-    assert.ok(t.primary.length + t.secondary.length <= 10, `${t.id} stays small: that is the point of it`);
+    // People & Change is triggered, so it costs nothing where nobody's work changes.
+    const own = [...t.primary, ...t.secondary].filter(m => m !== PEOPLE);
+    assert.ok(own.length <= 10, `${t.id} stays small: that is the point of it`);
     assert.ok(t.secondary.includes("Knowledge Check") && t.secondary.includes("At a Glance"), t.id);
   }
 });

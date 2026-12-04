@@ -4,68 +4,70 @@ import { useMemo } from "react";
 import type { PanelSnapshot } from "@/lib/peer-context";
 import type { DeliverableDoc } from "@/components/layout/deliverable-view";
 import type { Deliverable } from "@/lib/deliverables";
-import type { DraftState } from "@/lib/method-draft";
-import { md, handleCodeCopyClick } from "@/lib/markdown";
+import { draftPct, type DraftState } from "@/lib/method-draft";
 import { ArtifactActions, versionLine } from "@/components/layout/deliverable-rail";
-import { IconArrow, IconCheck, IconLock, IconMinimise, IconSpark } from "@/components/layout/agxp-icons";
+import { IconMinimise, IconSpark } from "@/components/layout/agxp-icons";
+import { md, handleCodeCopyClick } from "@/lib/markdown";
 import { useT } from "@/lib/language";
 
-/** How far the interview has to be before the document can be asked for. */
-const GENERATE_FROM_PCT = 60;
-
 /**
- * The right-hand side of the workspace, when it is not the Coach.
+ * The right-hand side of the workspace, when it is not the Assistant: the
+ * document (Ana, 2026-12-04: "vreau sa se vada doar documentul").
  *
- * Agreed with Patryk on 2026-10-09 (01:01:46): a newcomer who sees a
- * Consultant on the left and a Coach on the right is asked to understand two
- * agents before doing anything, so the right side opens on what is being
- * BUILT instead, and the Coach is one tab away.
+ * Agreed with Patryk on 2026-10-09: the right side opens on what is being
+ * BUILT, and the second agent is one tab away. Since 2026-12-04 what is built
+ * is one document whose sections are the consultant's methods, each explained
+ * — what the method does, what it already says for this project, how much of
+ * it is there and what is missing — with Refine (the consultant explains it
+ * and asks what makes it exact) and Skip for now on every section. The
+ * document is written from the first prompt, and again from the whole
+ * conversation after every finished Refine (new-task-screen.tsx), so it gets
+ * better until the person has what they came for. Between two rewrites a
+ * method the consultant sharpened in the chat ([[METHOD:]]) shows its newer text.
  *
- * Two states, and the first replaces the second (Ana, 2026-10-15):
- *   - while the interview runs: the progress card and every question, always
- *     in view, the one being worked on breathing;
- *   - once the Transformation Concept exists: the questions are gone, the
- *     header carries the version and its actions, and the document itself fills
- *     the panel.
- *
- * Methods that fill in live while the user talks need their own marker in the
- * chat protocol and come in a later phase.
+ * It arrives formatted (Ana, 2026-12-04: no "Create the formatted document"
+ * button). A [[DOC]] the consultant writes when asked in the chat still shows
+ * in the header with its version, Open and the rest.
  */
-export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise }: {
-  /** Methods or Coach — drawn in the header, inside the card. */
+export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise, onSkip, onRetry }: {
+  /** Methods or Assistant — drawn in the header, inside the card. */
   tabs?: React.ReactNode;
-  /** What the Consultant is working toward — its title and its questions. It
-   *  depends on the agent's type, so the screen works it out. */
+  /** What the Consultant is working toward — its title and its methods. */
   deliverable: Deliverable;
-  /** The first draft of each method, written in the background when the consultant was chosen. */
+  /** The document's text, method by method, and which methods are put aside. */
   draft?: DraftState | null;
-  /** What the Consultant's panel last published: progress, document, controls. */
+  /** What the Consultant's panel last published: document, controls, refinements. */
   snap: PanelSnapshot | undefined;
-  /** Opens the document in the full reading view. */
+  /** Opens the consultant's formatted document in the full reading view. */
   onOpenDoc: (doc: DeliverableDoc) => void;
   onMinimise?: () => void;
+  /** Skip for now, and bringing a method back. */
+  onSkip?: (label: string, skip: boolean) => void;
+  /** The document could not be written: ask for it again. */
+  onRetry?: () => void;
 }) {
   const tr = useT();
   const d = deliverable;
   const rail = snap?.rail;
   const controls = snap?.controls;
   const doc = rail?.currentDoc ?? null;
+  const busy = snap?.busy ?? false;
 
-  // A plan may cover fewer stations than the full agenda; the agent says how many.
-  const stations = d.stations.slice(0, rail?.totalStations ?? d.stations.length);
-  // What the plan leaves out: the stations past the ones this conversation has.
-  const locked = d.stations.slice(stations.length);
-  const finished = !!doc;
-  // No method is "in progress" until the interview has begun: it is optional,
-  // and the consultant drafts every method before asking anything.
-  const nowIdx = finished ? -1 : (rail?.stationIdx ?? -1);
+  const writing = draft?.status === "pending";
+  const updating = !!draft?.updating;
+  const skipped = useMemo(() => new Set(draft?.skipped ?? []), [draft?.skipped]);
 
-  const html = useMemo(() => (doc ? md(doc.content) : ""), [doc]);
-  const draftText = useMemo(() => new Map((draft?.drafts ?? []).map(x => [x.label, x.text])), [draft]);
-  const drafting = draft?.status === "pending";
+  /** The document's sections, in its order, each with what the draft wrote for it. */
+  const sections = useMemo(() => {
+    const byLabel = new Map((draft?.drafts ?? []).map(x => [x.label, x]));
+    return d.sections.map(s => ({ title: s.title, part: byLabel.get(s.title) ?? null }));
+  }, [d.sections, draft]);
+  const written = sections.filter(x => x.part);
+  const rated = written.filter(x => !skipped.has(x.title));
+  const coverage = rated.length ? Math.round(rated.reduce((n, x) => n + draftPct(x.part!), 0) / rated.length) : null;
 
   return (
-    <section className={`panel methods-panel${finished ? " is-ready" : ""}`} aria-labelledby="mp-title">
+    <section className={`panel methods-panel${doc ? " is-ready" : ""}`} aria-labelledby="mp-title">
       <header className="mp-head">
         <div className="mp-head-row">
           {tabs}
@@ -78,16 +80,18 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
         </div>
         <div className="mp-head-txt">
           <h2 id="mp-title" className="mp-title">{tr("Consulting Methods")}</h2>
-          {/* The document these methods add up to, and its version once there is one. */}
-          <p className="mp-sub">{doc && rail ? `${d.title} · ${versionLine(rail.version, doc.createdAt, rail.restored, tr)}` : d.title}</p>
-          {/* Before there is a document: what is happening here, and why. */}
-          {!doc && <p className="mp-intro">{tr("Open a method to talk it through with your consultant.")}</p>}
+          <p className="mp-sub">
+            {writing ? tr("Writing your document…")
+              : updating ? tr("Rewriting with what you added…")
+                : coverage !== null ? tr("{n}% complete", { n: coverage }) : ""}
+            {doc && rail ? `${coverage !== null ? " · " : ""}${versionLine(rail.version, doc.createdAt, rail.restored, tr)}` : ""}
+          </p>
         </div>
 
         {doc && rail && controls && (
-          <div className="mp-actions" data-tour="rail">
+          <div className="mp-actions">
             <ArtifactActions
-              sending={snap?.busy ?? false}
+              sending={busy}
               versions={rail.versions}
               current={rail.version}
               onOpen={() => onOpenDoc(doc)}
@@ -100,101 +104,61 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
       </header>
 
       <div className="mp-body">
-        {/* The interview is optional (meeting 2026-11-20): until it is asked for,
-            the Cockpit offers it instead of a progress bar at 0%. */}
-        {!finished && rail && controls && rail.stationIdx < 0 && (
-          <div className="mp-optimize" data-tour="rail">
-            <p className="mp-optimize-t">{tr("Your consultant drafts every method from what you wrote. Answer a few questions to sharpen them.")}</p>
-            <button className="artf-cta" disabled={snap?.busy ?? false} onClick={controls.optimize}>
-              <IconSpark size={12} />{tr("Optimize all methods")}
-            </button>
-          </div>
-        )}
-
-        {!finished && rail && controls && rail.stationIdx >= 0 && (
-          <div className="mp-progress" data-tour="rail">
-            <div className="mp-progress-row">
-              <span className="mp-progress-step">
-                {rail.stationIdx < 0
-                  ? tr("{n} steps · not started", { n: rail.totalStations })
-                  : `${tr("Step {n} of {total}", { n: rail.stationIdx + 1, total: rail.totalStations })} · ${rail.stationLabel}`}
-              </span>
-              <span className="mp-progress-pct">{Math.round(snap?.pct ?? 0)}%</span>
+        <article className="gd mp-doc" data-tour="document" aria-busy={writing || updating || undefined} onClick={handleCodeCopyClick}>
+          {/* Written in the background from the first prompt: until it lands, its shape. */}
+          {!written.length && draft?.status === "failed" && (
+            <div className="gd-failed" role="alert">
+              <p>{tr("Your document could not be written just now.")}</p>
+              {onRetry && <button type="button" className="gd-mini is-refine" onClick={onRetry}>{tr("Try again")}</button>}
             </div>
-            <div className="artf-bar" style={{ ["--dr-steps" as string]: rail.totalStations }}>
-              <span style={{ ["--p" as string]: `${Math.max(0, Math.min(100, snap?.pct ?? 0))}%` }} />
-            </div>
-            {/* Only once there is enough to write from: a Generate button at 0%
-                asks for a document out of nothing. */}
-            {(snap?.pct ?? 0) >= GENERATE_FROM_PCT && (
-              <button className="artf-cta mp-generate" disabled={snap?.busy ?? false} onClick={controls.generate}>
-                <IconSpark size={12} />{tr("Generate")}
-              </button>
-            )}
-          </div>
-        )}
-
-        {!finished && (
-          <ol className="mp-steps">
-            {stations.map((s, i) => {
-              const state = i < nowIdx ? "done" : i === nowIdx ? "now" : "todo";
+          )}
+          {written.map(({ title, part }) => {
+            const m = part!;
+            const heading = m.heading || title;
+            if (skipped.has(title)) {
               return (
-                <li key={s.label} className={`mp-step ${state}`} aria-current={state === "now" ? "step" : undefined}>
-                  <span className="mp-node" aria-hidden="true">
-                    {state === "done" && <IconCheck size={11} />}
-                  </span>
-                  <span className="mp-step-t">
-                    {/* Every method opens in the Cockpit: the consultant talks it
-                        through (meeting 2026-11-20). Not while it is answering. */}
-                    <button type="button" className="mp-step-l mp-step-open" disabled={!controls || (snap?.busy ?? false)}
-                      onClick={() => controls?.discuss(s.label)}
-                      aria-label={tr("Talk through {label}", { label: s.label })}>{s.label}</button>
-                    {/* The first draft, once there is one; until then the method's own line. */}
-                    {draftText.has(s.label)
-                      ? <span className="mp-step-d">{draftText.get(s.label)}</span>
-                      : drafting
-                        ? <span className="mp-step-d is-wait" aria-hidden="true" />
-                        : s.note && <span className="mp-step-n">{s.note}</span>}
-                    {/* Only on the step being worked on (Ana 2026-11-19). */}
-                    {state === "now" && rail?.canSkip && controls && (
-                      <button className="step-skip-btn mp-skip" disabled={snap?.busy ?? false} onClick={controls.skip}>
-                        {tr("Skip this step")}<IconArrow size={12} />
-                      </button>
-                    )}
-                  </span>
-                  <span className="visually-hidden">{tr(state === "done" ? ", done" : state === "now" ? ", in progress" : ", not yet")}</span>
-                </li>
+                <section key={title} className="gd-sec is-skipped">
+                  <span className="gd-skipped-h">{heading}</span>
+                  <span className="gd-skipped">{tr("Skipped for now")}</span>
+                  <button type="button" className="gd-mini" onClick={() => onSkip?.(title, false)}>{tr("Bring back")}</button>
+                </section>
               );
-            })}
-            {locked.map(s => (
-              <li key={s.label} className="mp-step locked">
-                <span className="mp-node" aria-hidden="true"><IconLock size={11} /></span>
-                <span className="mp-step-t">
-                  <span className="mp-step-l">{s.label}</span>
-                  {s.note && <span className="mp-step-n">{s.note}</span>}
-                </span>
-                <span className="visually-hidden">{tr(", locked on this plan")}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-
-        {doc && (
-          <div className="mp-doc" onClick={handleCodeCopyClick}>
-            <div className="doc-sheet">
-              <div className="doc-body" dangerouslySetInnerHTML={{ __html: html }} />
+            }
+            const pct = draftPct(m);
+            return (
+              <section key={title} className="gd-sec">
+                {/* The section as the document draws it: its block, its sentence, its bullets. */}
+                <div className="doc-sheet">
+                  <div className="doc-body" dangerouslySetInnerHTML={{ __html: md(`## ${heading}\n\n${m.text}`) }} />
+                </div>
+                <div className="gd-bar">
+                  <span className="gd-pct" title={m.missing ? `${tr("Still missing")}: ${m.missing}` : undefined}
+                    aria-label={tr("{n}% generated", { n: pct })}>
+                    <span className="pct-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>{pct}%
+                  </span>
+                  {m.missing && <span className="gd-miss">{m.missing}</span>}
+                  {controls && (
+                    <button type="button" className="gd-mini is-refine" disabled={busy}
+                      onClick={() => controls.refine(heading, { text: m.text, missing: m.missing })}>
+                      <IconSpark size={10} />{tr("Refine")}
+                    </button>
+                  )}
+                  {onSkip && (
+                    <button type="button" className="gd-mini" onClick={() => onSkip(title, true)}>
+                      {tr("Skip for now")}
+                    </button>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+          {/* Still being written: the next sections' shape under the ones already there. */}
+          {writing && (
+            <div className="gd-wait" aria-hidden="true">
+              {[0, 1, 2, 3].slice(0, written.length ? 1 : 4).map(i => <span key={i}><i /><i /><i /></span>)}
             </div>
-          </div>
-        )}
-
-        {locked.length > 0 && (
-          <p className="mp-unlock">
-            <IconLock size={12} />
-            {finished
-              ? tr(locked.length === 1 ? "This is the short version. Unlock the other step and the full document by upgrading." : "This is the short version. Unlock the other {n} steps and the full document by upgrading.", { n: locked.length })
-              : tr(locked.length === 1 ? "1 more step unlocks by upgrading." : "{n} more steps unlock by upgrading.", { n: locked.length })}
-          </p>
-        )}
+          )}
+        </article>
       </div>
     </section>
   );

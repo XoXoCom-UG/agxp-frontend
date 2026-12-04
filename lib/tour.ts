@@ -25,14 +25,17 @@
  * fails (offline, blocked) must not replay the tour on every single load.
  */
 
-import type { AgentType } from "@/lib/agents";
 
 /**
  * Bumped when the tour changes enough that people who saw the old one should
  * see it again. A stored number lower than this counts as unseen; equal or
  * higher counts as seen, so a version rollback does not re-nag everybody.
  */
-export const TOUR_VERSION = 3;
+// 4: the tour of the new journey (Ana, 2026-12-04) — Prompt Pad, methods with
+// percentages, Refine, the document under the methods, Ask Assistant.
+// 5: only the walk on the real screen, no stage before it (Ana, 2026-12-04).
+// 6: four stops at most (2026-12-04).
+export const TOUR_VERSION = 6;
 
 /** The metadata key on the account, and the mirror key in this browser. */
 export const TOUR_META_KEY = "agxp_tour";
@@ -104,7 +107,9 @@ export function clearLocalTour(): void {
  * Its own flag and version, so changing the big tour does not replay this one
  * and the reverse. Same two homes as the big tour, for the same reasons.
  */
-export const CHAT_TOUR_VERSION = 1;
+// 2: methods with percentages, the document, the Assistant (2026-12-04).
+// 3: the document of methods with Refine and Skip for now (2026-12-04).
+export const CHAT_TOUR_VERSION = 3;
 export const CHAT_TOUR_META_KEY = "agxp_chat_tour";
 const CHAT_LOCAL_KEY = "agxp.chat-tour";
 
@@ -126,99 +131,3 @@ export function clearLocalChatTour(): void {
   if (typeof window === "undefined") return;
   try { window.localStorage.removeItem(CHAT_LOCAL_KEY); } catch { /* the replay button drives it directly anyway */ }
 }
-
-/* --- The steps ------------------------------------------------------------ */
-
-/**
- * Which live demonstration sits beside the words. Not a picture of the app —
- * a working miniature of the real thing, so the step is something you watch
- * happen rather than something you are told about. `paint` is the only one
- * wired to the real app: it changes the actual colours while you look at it.
- */
-export type Scene = "hello" | "name" | "pair" | "switch" | "ask" | "build" | "memory" | "paint" | "go";
-
-export interface TourStep {
-  id: Scene;
-  /** The word on the progress rail. One word, so six of them fit on a phone. */
-  tag: string;
-  /** Big. Reads on its own, with no body text. */
-  title: string;
-  /** One sentence. If it needs two, the step is doing too much. */
-  line: string;
-  /** Who is talking, if anyone — the face that leans in on this step. */
-  speaker?: AgentType;
-}
-
-export const TOUR_STEPS: TourStep[] = [
-  {
-    id: "hello",
-    tag: "Hello",
-    title: "You are not alone in here.",
-    line: "Two agents work your transformation with you — this takes about a minute, and you can leave at any point.",
-  },
-  {
-    id: "name",
-    tag: "You",
-    title: "What should they call you?",
-    line: "Both agents address you by name. You can leave it blank and change it later in Settings — nothing depends on it.",
-  },
-  {
-    id: "pair",
-    tag: "The pair",
-    title: "Two advisers, one project.",
-    line: "The Consultant writes your Transformation Concept, the Coach writes your Change Plan — on the same project, each with a conversation of their own.",
-    speaker: "consultant",
-  },
-  {
-    id: "switch",
-    tag: "Your view",
-    title: "Watch it build, or talk to the Coach.",
-    line: "Next to the Consultant you see the work take shape. The Coach is one tab away — open it whenever you want the people side.",
-    speaker: "coach",
-  },
-  {
-    id: "ask",
-    tag: "Talking",
-    title: "It leads, you decide.",
-    line: "No forms. The consultant walks you through it step by step, and when an answer is obvious you get it as a button — try one.",
-    speaker: "coach",
-  },
-  {
-    id: "build",
-    tag: "The doc",
-    title: "The document writes itself while you talk.",
-    line: "Each conversation walks a set number of stations, and what you say turns into charts rather than paragraphs.",
-    speaker: "consultant",
-  },
-  {
-    id: "memory",
-    tag: "Memory",
-    title: "They remember the last project.",
-    line: "What an agent learns working with you comes along to your next project, so you never start from nothing twice.",
-    speaker: "coach",
-  },
-  {
-    id: "paint",
-    tag: "Your look",
-    title: "Make it yours. Right now.",
-    line: "Pick a colour and watch the whole app follow — this is the real setting, not a preview of one.",
-  },
-  {
-    id: "go",
-    tag: "Ready",
-    title: "That is the whole thing.",
-    line: "Next, a quick walk around the actual screen — then the room is yours. Both live in Settings → Profile whenever you want them again.",
-  },
-];
-
-/* --- The miniature conversation, used by the "ask" scene ------------------- */
-
-/** Written out rather than generated: it has to read like a real interview,
- *  and three hand-written lines do that better than any template. */
-export const TOUR_CHOICES = ["Logistics", "Manufacturing", "Healthcare"];
-export const TOUR_QUESTION = "Which industry are we working in?";
-export const TOUR_REPLIES: Record<string, string> = {
-  Logistics: "Good — then let us start with the dispatch desk. How does an order reach you today?",
-  Manufacturing: "Good — then let us start on the shop floor. Where does a job first get written down?",
-  Healthcare: "Good — then let us start with the ward. Who records a patient's details first?",
-};

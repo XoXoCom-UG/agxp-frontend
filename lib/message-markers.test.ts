@@ -188,3 +188,13 @@ test("a single option is not offered as a multi-select", () => {
 test("an unfinished [[CHOICES+ never flashes into the chat", () => {
   assert.equal(streamingText("Welche kennst du?\n[[CHOICES+: Gap-Analyse|SW"), "Welche kennst du?");
 });
+
+test("METHOD markers: each refined method, cleaned out of the text (2026-12-04)", () => {
+  const p = parseMarkers("Good, that sharpens it.\n[[METHOD: Pain points | 85 | Two late deliveries a day cost 3 hours.]]\n[[METHOD: Goals | 140 | Cut it to one.]]\n[[METHOD: Broken | x | y]]\n[[CHOICES: Yes|No]]");
+  assert.equal(p.text, "Good, that sharpens it.");
+  assert.deepEqual(p.methods, [
+    { label: "Pain points", pct: 85, text: "Two late deliveries a day cost 3 hours." },
+    { label: "Goals", pct: 100, text: "Cut it to one." },
+  ]);
+  assert.deepEqual(parseMarkers("plain").methods, []);
+});

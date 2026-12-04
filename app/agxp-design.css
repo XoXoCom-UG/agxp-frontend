@@ -10176,3 +10176,378 @@ html.light .pp-side-btn:last-child{ border-color:rgba(0,0,0,.09); }
   .pp-sig-t{ display:none; }
 }
 @media (prefers-reduced-motion:reduce){ .pp-sig-dots i{ transition:none; } }
+
+/* =============================================================================
+   USER JOURNEY 3.12. (Mural "Feedback 3.12.": "viel zu viele Dinge auf einmal")
+   Last in the file so it settles the layers above. Left: the field and three
+   buttons, nothing else. Right: no headings, one quiet sentence until there
+   is something to show. Nothing generated may be taller than the window.
+   ============================================================================= */
+/* The field starts at the top: no question over it, no reading under it. */
+.start-ws .pp-col{ padding-top:clamp(16px, 2.4vh, 28px); }
+.start-ws .pp-paper{ min-height:200px; }
+.start-ws .pp-paper-foot{ grid-template-columns:minmax(0, 1fr) auto; }
+.pp-side-btn:disabled{ opacity:.4; cursor:default; transform:none; }
+
+/* Right side, quiet: smaller and less white, so the eye stays on the left. */
+.start-ws .cp-head{ align-items:center; justify-content:flex-end; }
+.cp-head-t{ margin:0 0 0 auto; font-size:var(--text-sm); font-weight:600; color:var(--foreground); }
+.cp-head .cp-close{ flex:none; }
+.start-ws .cp-body{ overflow-y:auto; }
+.cp-quiet{
+  margin:auto; max-width:26ch; padding:var(--sp-6); text-align:center; text-wrap:balance;
+  font-size:var(--text-sm); font-weight:500; line-height:1.5; color:var(--muted-foreground);
+}
+.cp-wait .cp-quiet{ margin:0; padding:0; }
+
+/* After Run, right: how much the prompt covers, what is missing, Start. */
+.cp-gen{
+  margin:auto; width:min(440px, 100%); box-sizing:border-box; padding:var(--sp-6);
+  display:flex; flex-direction:column; gap:var(--sp-3);
+}
+.cp-gen-t{ margin:0 0 var(--sp-2); font-size:var(--text-lg); font-weight:600; letter-spacing:-0.01em; color:var(--foreground); }
+.cp-gen-bar{ height:10px; border-radius:999px; overflow:hidden; background:color-mix(in srgb, var(--foreground) 9%, transparent); }
+.cp-gen-bar > span{ display:block; height:100%; border-radius:999px; background:var(--foreground); transition:width 600ms var(--ease-out); }
+.cp-gen-pct{ margin:0; font-size:var(--text-xs); font-weight:600; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+.cp-gen-l{ margin:var(--sp-3) 0 0; font-size:var(--text-sm); color:var(--foreground); }
+.app .cp-gen-miss{ margin:0; padding-left:1.2em; list-style:disc; display:flex; flex-direction:column; gap:2px; font-size:var(--text-sm); color:var(--muted-foreground); }
+.cp-gen-s{ margin:var(--sp-2) 0 0; font-size:var(--text-sm); line-height:1.5; color:var(--muted-foreground); text-wrap:pretty; }
+.cp-gen-actions{ display:flex; align-items:center; gap:var(--sp-3); margin-top:var(--sp-5); }
+.cp-gen-actions .cs-start{ flex:1; margin:0; }
+@media (prefers-reduced-motion:reduce){ .cp-gen-bar > span{ transition:none; } }
+
+/* After Run, left: the one generated consultant and its methods, in a card. */
+.gen-col{ flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; padding:clamp(16px, 2.4vh, 28px) clamp(20px, 2.6vw, 36px); }
+.gen-card{
+  margin:auto; width:min(440px, 100%); box-sizing:border-box;
+  display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-6);
+  background:var(--card); border:1px solid var(--border); border-radius:20px;
+  box-shadow:0 24px 48px -32px rgba(0,0,0,.6);
+  animation:swIn 420ms var(--ease-out) both;
+}
+html.light .gen-card{ background:#fff; box-shadow:0 20px 44px -28px rgba(16,24,40,.30); }
+.gen-lead{ margin:0; text-align:center; font-size:var(--text-base); font-weight:600; color:var(--foreground); }
+.gen-who{ display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-3); border-radius:14px; background:color-mix(in srgb, var(--foreground) 4%, transparent); }
+.gen-face{ flex:none; display:flex; }
+.gen-name{ font-size:var(--text-lg); font-weight:600; color:var(--foreground); }
+.gen-sub{ margin:var(--sp-2) 0 0; font-size:var(--text-sm); color:var(--muted-foreground); }
+.app .gen-methods{ margin:0; padding-left:1.4em; list-style:decimal; display:flex; flex-direction:column; gap:3px; font-size:var(--text-sm); color:var(--foreground); }
+.gen-methods li{ animation:swIn 360ms var(--ease-out) both; animation-delay:calc(120ms + var(--i) * 40ms); }
+.gen-methods li::marker{ color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+/* Start lives on the right; stacked, the right is a tab away, so the card carries it. */
+.gen-narrow{ display:none; }
+@media (max-width:1000px){
+  .gen-narrow{ display:flex; align-items:center; gap:var(--sp-3); margin-top:var(--sp-3); }
+  .gen-narrow .cs-start{ flex:1; margin:0; }
+}
+@media (prefers-reduced-motion:reduce){ .gen-card, .gen-methods li{ animation:none; } }
+
+/* The workspace's methods: one line each, so the whole list fits the window.
+   The current one keeps its line of explanation. */
+.mp-step{ min-height:30px; }
+.mp-step-t{ padding:3px 0; }
+.mp-node{ width:18px; height:18px; margin-top:3px; }
+.mp-node svg{ width:9px; height:9px; }
+.mp-step::before, .mp-step::after{ left:8px; top:calc(21px + 3px); height:calc(100% - 18px - 6px); }
+.mp-step:not(.now) .mp-step-d, .mp-step:not(.now) .mp-step-n{ display:none; }
+.mp-steps{ margin-bottom:var(--sp-3); }
+.mp-body{ padding-top:var(--sp-4); }
+
+/* =============================================================================
+   METHODS WITH PERCENTAGES, REFINE, ASK ASSISTANT (Ana, 2026-12-04)
+   Last in the file, after the 3.12. layer: the list stays one line per method
+   (so it still fits the window), and a method opens in place to show what the
+   prompt already gave it, what is missing, and Refine. Under the list, the
+   whole document.
+   ============================================================================= */
+
+/* How much is generated, all methods together. */
+.mp-cov{
+  display:flex; flex-direction:column; gap:var(--sp-2);
+  margin:0 0 var(--sp-4); padding:var(--sp-4);
+  border:1px solid var(--border); border-radius:12px;
+}
+.mp-cov-row{ display:flex; align-items:baseline; justify-content:space-between; gap:var(--sp-3); }
+.mp-cov-t{ font-size:var(--text-sm); color:var(--secondary-foreground); }
+.mp-cov-pct{ flex:none; font-family:var(--font-display); font-size:var(--text-lg); font-weight:600; letter-spacing:-0.02em; color:var(--foreground); font-variant-numeric:tabular-nums; }
+.mp-cov-bar, .cp-gen-bar{ position:relative; }
+.mp-cov-bar{ height:6px; border-radius:3px; overflow:hidden; background:color-mix(in srgb, var(--foreground) 10%, transparent); }
+.mp-cov-bar > span{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg, var(--acc), var(--acc-2)); transition:width 600ms var(--ease-out); }
+/* Still being written: a stretch of bar that travels, not a number that lies. */
+.mp-cov-bar.is-wait > span, .cp-gen-bar.is-wait > span{ animation:genSweep 1.3s var(--ease-in-out) infinite; }
+@keyframes genSweep{ from{ transform:translateX(-110%); } to{ transform:translateX(360%); } }
+.mp-cov-actions{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); flex-wrap:wrap; margin-top:var(--sp-1); }
+.mp-cov-s{ margin:0; flex:1 1 220px; font-size:var(--text-xs); line-height:1.5; color:var(--muted-foreground); text-wrap:pretty; }
+
+/* One method: its name, how far it is, and a chevron that opens it. */
+.mp-step-t{ flex:1 1 auto; }
+.mp-step-row{
+  display:flex; align-items:center; gap:var(--sp-2); width:100%; min-width:0;
+  padding:0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;
+}
+.mp-step-row .mp-step-l{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (hover:hover) and (pointer:fine){ .mp-step-row:hover .mp-step-l{ text-decoration:underline; text-underline-offset:3px; } }
+.mp-step-row:focus-visible{ outline:2px solid var(--ring, var(--acc-mid)); outline-offset:2px; border-radius:6px; }
+.mp-pct{
+  flex:none; display:inline-flex; align-items:center; gap:6px;
+  font-size:var(--text-xs); font-weight:600; font-variant-numeric:tabular-nums; color:var(--secondary-foreground);
+}
+/* A small bar beside the number, shared by the workspace and the start screen. */
+.pct-bar{ display:block; flex:none; width:40px; height:4px; border-radius:2px; overflow:hidden; background:color-mix(in srgb, var(--foreground) 10%, transparent); }
+.pct-bar i{ display:block; height:100%; border-radius:2px; background:linear-gradient(90deg, var(--acc), var(--acc-2)); transition:width 600ms var(--ease-out); }
+.mp-pct.is-refined{ color:var(--foreground); }
+.mp-pct.is-wait{ width:62px; height:8px; border-radius:4px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
+.mp-chev{ flex:none; color:var(--muted-foreground); transition:transform 200ms var(--ease-out); }
+.mp-step.is-open .mp-chev{ transform:rotate(180deg); }
+/* Open: what the prompt gave it, what is missing, Refine. */
+.mp-detail{ display:flex; flex-direction:column; gap:var(--sp-2); padding:var(--sp-2) 0 var(--sp-3); font-weight:400; animation:swIn 220ms var(--ease-out) both; }
+.mp-step.is-open .mp-step-d, .mp-step.is-open .mp-step-n{ display:block; }
+.mp-step.is-open .mp-step-d{ font-size:var(--text-sm); color:var(--foreground); line-height:1.55; }
+.mp-miss{ font-size:var(--text-xs); line-height:1.5; color:var(--muted-foreground); }
+.mp-miss b{ font-weight:600; color:var(--secondary-foreground); }
+.mp-detail-actions{ display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; }
+.mp-refine{
+  display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 var(--sp-3);
+  border:1px solid transparent; border-radius:8px; cursor:pointer;
+  font-size:var(--text-xs); font-weight:600; color:var(--primary-foreground);
+  background:var(--primary-grad); box-shadow:inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.mp-refine:disabled{ opacity:.5; cursor:default; }
+@media (hover:hover) and (pointer:fine){ .mp-refine:hover:not(:disabled){ filter:brightness(1.07); } }
+.mp-detail .mp-skip{ margin:0; }
+
+/* The whole document, under the methods. */
+.mp-docwrap{ margin-top:var(--sp-5); padding-top:var(--sp-4); border-top:1px solid var(--border); }
+.mp-doc-h{ display:flex; align-items:center; gap:var(--sp-2); margin-bottom:var(--sp-2); font-size:var(--text-sm); font-weight:600; color:var(--foreground); }
+.mp-doc-h svg{ flex:none; color:var(--muted-foreground); }
+.mp-doc-h .mp-generate{ margin:0 0 0 auto; }
+/* The draft has its own title in the header, so its first heading is hidden like the real one's. */
+.mp-doc.is-draft .doc-body > p:first-of-type{ color:var(--muted-foreground); font-size:var(--text-xs); }
+.mp-doc.is-draft .doc-body blockquote{ margin:var(--sp-1) 0 0; font-size:var(--text-xs); }
+
+/* Start screen after Run: the methods as the prompt fills them. */
+.cp-gen{ max-height:100%; }
+.app .cp-gen-list{
+  list-style:none; margin:var(--sp-2) 0 0; padding:0; display:flex; flex-direction:column; gap:var(--sp-2);
+  max-height:min(46vh, 420px); overflow-y:auto;
+}
+.cp-gen-list li{ display:flex; flex-direction:column; gap:2px; padding:var(--sp-2) 0; border-bottom:1px solid var(--border); animation:swIn 320ms var(--ease-out) both; animation-delay:calc(var(--i, 0) * 50ms); }
+.cp-gen-list li:last-child{ border-bottom:0; }
+.cp-gen-m{ display:flex; align-items:center; gap:var(--sp-3); font-size:var(--text-sm); color:var(--foreground); }
+.cp-gen-m b{ flex:1 1 auto; min-width:0; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cp-gen-mp{ flex:none; display:inline-flex; align-items:center; gap:6px; font-size:var(--text-xs); font-weight:600; font-variant-numeric:tabular-nums; color:var(--secondary-foreground); }
+.cp-gen-mm{ font-size:var(--text-xs); line-height:1.45; color:var(--muted-foreground); }
+.cp-gen-list li.is-wait{ flex-direction:row; justify-content:space-between; }
+.cp-gen-list li.is-wait span{ display:block; height:9px; border-radius:5px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
+.cp-gen-list li.is-wait span:first-child{ width:52%; }
+.cp-gen-list li.is-wait span:last-child{ width:18%; }
+
+/* Ask Assistant: the selection, quoted above the question. */
+.pb-quote{
+  display:flex; align-items:flex-start; gap:var(--sp-2); margin-bottom:8px; padding:6px 6px 6px 10px;
+  border-left:3px solid var(--acc-mid, var(--acc)); border-radius:6px;
+  background:color-mix(in srgb, var(--foreground) 5%, transparent);
+  font-size:var(--text-xs); line-height:1.45; color:var(--secondary-foreground);
+}
+.pb-quote-t{ flex:1 1 auto; min-width:0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.pb-quote button{ flex:none; display:flex; padding:4px; border:0; border-radius:6px; background:none; color:var(--muted-foreground); cursor:pointer; }
+.mu-quote{
+  display:block; margin-bottom:6px; padding-left:8px; border-left:2px solid currentColor;
+  font-size:var(--text-xs); opacity:.75; white-space:normal;
+}
+
+/* The bar over a selection: Explain, and Ask Assistant. */
+.sel-ask{
+  position:fixed; z-index:80; transform:translateX(-50%);
+  display:flex; align-items:center; gap:2px; height:36px; padding:3px;
+  border:1px solid var(--border); border-radius:10px;
+  background:var(--surface-elevated, var(--card)); color:var(--foreground);
+  box-shadow:0 12px 32px -12px rgba(0,0,0,.45);
+  animation:selAskIn 140ms var(--ease-out) both;
+}
+html.light .sel-ask{ background:#fff; box-shadow:0 10px 28px -12px rgba(16,24,40,.35); }
+@keyframes selAskIn{ from{ opacity:0; transform:translate(-50%, 4px) scale(.97); } to{ opacity:1; transform:translate(-50%, 0); } }
+.sel-ask.is-below{ animation-name:selAskInBelow; }
+@keyframes selAskInBelow{ from{ opacity:0; transform:translate(-50%, -4px) scale(.97); } to{ opacity:1; transform:translate(-50%, 0); } }
+.sel-ask-btn{
+  display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px;
+  border:0; border-radius:7px; background:none; cursor:pointer; white-space:nowrap;
+  font-size:var(--text-xs); font-weight:500; color:var(--secondary-foreground);
+}
+.sel-ask-btn.is-main{ color:var(--foreground); font-weight:600; }
+@media (hover:hover) and (pointer:fine){ .sel-ask-btn:hover{ background:var(--tint-2); color:var(--foreground); } }
+.sel-ask-sep{ width:1px; height:16px; background:var(--border); }
+@media (prefers-reduced-motion:reduce){
+  .mp-cov-bar.is-wait > span, .cp-gen-bar.is-wait > span, .mp-pct.is-wait, .cp-gen-list li.is-wait span{ animation:none; }
+  .mp-detail, .cp-gen-list li, .sel-ask{ animation:none; }
+  .mp-chev{ transition:none; }
+}
+
+
+/* =============================================================================
+   START SCREEN, QUIETER (Ana, 2026-12-04)
+   The field does not light up when you click into it, and no hairlines
+   divide the panels: the tabs and the field's bottom row sit on the surface.
+   ============================================================================= */
+.pp-paper:focus-within,
+html.light .pp-paper:focus-within{
+  border-color:rgba(255,255,255,.08);
+  box-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 24px 48px -30px rgba(0,0,0,.8);
+}
+html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18px 40px -26px rgba(16,24,40,.30); }
+.start-ws .sw-head{ border-bottom:0; }
+.pp-paper-foot, html.light .pp-paper-foot{ border-top:0; }
+
+/* =============================================================================
+   PROJECT HISTORY, MINIMAL (Ana, 2026-12-04)
+   A plain list: the name, its one line, where it stands and when it last
+   moved. No faces, no team line, no cards behind the rows or the filters.
+   ============================================================================= */
+.ph-card, html.light .ph-card{ background:transparent; backdrop-filter:none; padding:var(--sp-2) var(--sp-3); }
+.ph-ov-total b{ font-size:34px; }
+.ph-ov-list{ margin-top:var(--sp-3); gap:6px; font-size:var(--text-xs); }
+.ph-title h1{ font-size:clamp(20px, 1.8vw, 26px); }
+.ph-list{ gap:0; }
+.ph-row, html.light .ph-row{ background:transparent; border-radius:12px; }
+@media (hover:hover) and (pointer:fine){
+  .ph-row:hover{ background:color-mix(in srgb, var(--foreground) 4%, transparent); }
+  html.light .ph-row:hover{ background:rgba(0,0,0,.035); }
+}
+.ph-link{
+  grid-template-columns:minmax(0, 1fr) auto 16px;
+  grid-template-areas:"body facts open";
+  column-gap:var(--sp-5); padding:var(--sp-3) var(--sp-4);
+}
+.ph-name{ font-size:15px; font-weight:500; }
+.ph-desc{ color:var(--muted-foreground); }
+.ph-facts{ flex-direction:row; align-items:center; gap:var(--sp-3); white-space:nowrap; }
+.ph-state{ display:inline-flex; align-items:center; gap:6px; color:var(--secondary-foreground); }
+.ph-state.in-progress{ color:var(--secondary-foreground); }
+.ph-when{ min-width:7ch; text-align:right; color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+.ph-open{ opacity:0; transition:opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+@media (hover:hover) and (pointer:fine){ .ph-row:hover .ph-open{ opacity:1; } }
+@media (hover:none){ .ph-open{ opacity:.6; } }
+@media (max-width:640px){
+  .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "facts open"; row-gap:4px; }
+}
+
+/* The team's numbers in the Agent Dashboard's left column (Ana, 2026-12-04):
+   one under the other, plain, like the overview in Project History. */
+.agx-stats.is-side{ flex-direction:column; align-items:stretch; justify-content:flex-start; gap:var(--sp-2); margin:0 0 var(--sp-4); padding:0; list-style:none; }
+.agx-stats.is-side .agx-stat, html.light .agx-stats.is-side .agx-stat{
+  min-width:0; padding:10px var(--sp-3); border:0; border-radius:var(--radius-md); box-shadow:none;
+  background:var(--tint-1);
+}
+.agx-stats.is-side .agx-stat::after{ display:none; }
+.agx-stats.is-side .agx-stat-v > .agx-bars, .agx-stats.is-side .agx-stat-v > .agx-meter{ display:flex; }
+.agx-stats.is-side .agx-stat-v > .agx-meter{ display:block; }
+@media (max-width:760px){
+  .agx-stats.is-side{ flex-direction:row; }
+  .agx-stats.is-side .agx-stat{ flex:1 1 0; }
+}
+
+/* The generated document while it is being written or brought up to date. */
+.mp-doc-upd{ display:inline-flex; align-items:center; gap:6px; margin-left:auto; font-size:var(--text-xs); font-weight:400; color:var(--muted-foreground); }
+.mp-doc-upd .spinner{ width:11px; height:11px; }
+.mp-doc-upd + .mp-generate{ margin-left:var(--sp-3); }
+.mp-doc-wait{ display:flex; flex-direction:column; gap:10px; padding:var(--sp-3) 0; }
+.mp-doc-wait i{ display:block; height:10px; border-radius:5px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
+.mp-doc-wait i:nth-child(1){ width:40%; height:14px; }
+.mp-doc-wait i:nth-child(2){ width:92%; }
+.mp-doc-wait i:nth-child(3){ width:78%; }
+.mp-doc-wait i:nth-child(4){ width:85%; }
+@media (prefers-reduced-motion:reduce){ .mp-doc-wait i{ animation:none; } }
+
+/* =============================================================================
+   THE DOCUMENT OF METHODS (Ana, 2026-12-04: "doar documentul")
+   The Methods side is one document: each section is a method — what it is,
+   what it says for this project, how much is there, what is missing — with
+   Refine and Skip for now. It reads like a page, not a list of controls.
+   ============================================================================= */
+.gd{ display:flex; flex-direction:column; gap:var(--sp-6); padding-bottom:var(--sp-4); }
+.gd-sec{ display:flex; flex-direction:column; gap:var(--sp-2); animation:swIn 260ms var(--ease-out) both; }
+.gd-sec.is-now .gd-h span:first-child{ color:var(--foreground); }
+.gd-h{
+  display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); margin:0;
+  font-family:var(--font-display); font-size:var(--text-lg); font-weight:600; letter-spacing:-0.01em; color:var(--foreground);
+}
+.gd-pct{ flex:none; display:inline-flex; align-items:center; gap:8px; font-family:var(--font-sans, inherit); font-size:var(--text-xs); font-weight:600; color:var(--secondary-foreground); font-variant-numeric:tabular-nums; }
+.gd-what{ margin:0; font-size:var(--text-xs); line-height:1.5; color:var(--muted-foreground); font-style:italic; }
+.gd-text{ margin:0; font-size:var(--text-sm); line-height:1.65; color:var(--foreground); text-wrap:pretty; }
+.gd-text.is-open{ color:var(--secondary-foreground); }
+.gd-text.is-open b{ font-weight:600; color:var(--muted-foreground); }
+.gd-miss{ margin:0; padding:8px 12px; border-radius:10px; background:color-mix(in srgb, var(--foreground) 4%, transparent); font-size:var(--text-xs); line-height:1.5; color:var(--secondary-foreground); }
+.gd-miss b{ font-weight:600; color:var(--foreground); }
+.gd-actions{ display:flex; align-items:center; gap:var(--sp-3); margin-top:2px; }
+.gd-refine{
+  display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 var(--sp-3);
+  border:1px solid transparent; border-radius:8px; cursor:pointer;
+  font-size:var(--text-xs); font-weight:600; color:var(--primary-foreground);
+  background:var(--primary-grad); box-shadow:inset 0 1px 0 rgba(255,255,255,0.3);
+}
+.gd-skip, .gd-link{
+  display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 var(--sp-2);
+  border:0; background:none; cursor:pointer; font-size:var(--text-xs); color:var(--muted-foreground);
+}
+.gd-refine:disabled, .gd-skip:disabled{ opacity:.5; cursor:default; }
+@media (hover:hover) and (pointer:fine){
+  .gd-refine:hover:not(:disabled){ filter:brightness(1.07); }
+  .gd-skip:hover:not(:disabled), .gd-link:hover{ color:var(--foreground); }
+}
+.gd-sec.is-skipped{ flex-direction:row; align-items:center; gap:var(--sp-3); opacity:.6; }
+.gd-sec.is-skipped .gd-h{ font-size:var(--text-sm); flex:0 1 auto; }
+.gd-skipped{ font-size:var(--text-xs); color:var(--muted-foreground); }
+.gd-sec.is-skipped .gd-link{ margin-left:auto; }
+.gd-wait{ display:flex; flex-direction:column; gap:8px; padding:2px 0; }
+.gd-wait i{ display:block; height:10px; border-radius:5px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
+.gd-wait i:first-child{ width:94%; }
+.gd-wait i:last-child{ width:70%; }
+@media (prefers-reduced-motion:reduce){ .gd-sec, .gd-wait i{ animation:none; } }
+
+/* A section's text arrives formatted (bullets, bold, a small table): drawn by
+   the document renderer, sized to the panel. */
+.gd-text.doc-body{ font-size:var(--text-sm); line-height:1.6; }
+.gd-text.doc-body > :first-child{ margin-top:0; }
+.gd-text.doc-body > :last-child{ margin-bottom:0; }
+.gd-text.doc-body ul, .gd-text.doc-body ol{ margin:0; padding-left:1.15em; display:flex; flex-direction:column; gap:4px; }
+.gd-text.doc-body p{ margin:0 0 6px; }
+.gd-text.doc-body table{ font-size:var(--text-xs); }
+
+/* The draft is the document itself (2026-12-04): each section drawn exactly
+   like the consultant's document, and under it one quiet line — how complete,
+   what is missing, and two small text buttons. */
+.gd.mp-doc{ gap:var(--sp-2); }
+.gd .gd-sec{ gap:0; }
+.gd .doc-sheet{ margin:0; padding:0; max-width:none; box-shadow:none; background:none; animation:none; }
+.gd .doc-body > h2:first-child, .gd .doc-body > .md-h2:first-child{ margin-top:var(--sp-4); }
+.gd-bar{
+  display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap;
+  margin-top:var(--sp-2); padding-top:var(--sp-2);
+  font-size:11px; color:var(--muted-foreground);
+}
+.gd-bar .gd-pct{ font-size:11px; gap:6px; }
+.gd-bar .pct-bar{ width:32px; height:3px; }
+.gd-bar .gd-miss{
+  flex:1 1 140px; min-width:0; margin:0; padding:0; background:none; border-radius:0;
+  font-size:11px; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.gd-mini{
+  display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 8px;
+  border:1px solid var(--border); border-radius:6px; background:none; cursor:pointer;
+  font-size:11px; font-weight:500; color:var(--secondary-foreground); white-space:nowrap;
+}
+.gd-mini.is-refine{ color:var(--foreground); }
+.gd-mini.is-refine svg{ color:var(--acc-hi, var(--acc)); }
+.gd-mini:disabled{ opacity:.5; cursor:default; }
+@media (hover:hover) and (pointer:fine){ .gd-mini:hover:not(:disabled){ background:var(--tint-1); color:var(--foreground); } }
+.gd-sec.is-skipped{ display:flex; flex-direction:row; align-items:center; gap:var(--sp-3); padding:var(--sp-2) 0; opacity:.6; }
+.gd-skipped-h{ font-size:var(--text-sm); font-weight:600; color:var(--foreground); }
+.gd-sec.is-skipped .gd-skipped{ font-size:11px; }
+.gd-sec.is-skipped .gd-mini{ margin-left:auto; }
+.gd-wait{ display:flex; flex-direction:column; gap:var(--sp-5); padding:var(--sp-3) 0; }
+.gd-wait > span{ display:flex; flex-direction:column; gap:8px; }
+.gd-wait > span i:first-child{ width:38%; height:14px; }
+.gd-wait > span i:nth-child(2){ width:94%; height:46px; }
+.gd-wait > span i:last-child{ width:72%; }
+.gd-failed{ display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; padding:var(--sp-4) 0; }
+.gd-failed p{ margin:0; font-size:var(--text-sm); color:var(--secondary-foreground); }
