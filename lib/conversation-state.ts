@@ -10,7 +10,7 @@
  */
 
 import type { ProjectMessage } from "@/lib/projects";
-import { parseMarkers, looksLikeDocument, type ParsedMessage, type TopicMarker } from "@/lib/message-markers";
+import { parseMarkers, looksLikeDocument, type ParsedMessage, type TopicMarker, type MethodUpdate } from "@/lib/message-markers";
 import { isReadAlongCommand, isReviewCommand } from "@/lib/peer-context";
 
 /** A turn the machine sent, not the person: never shown, never named a project. */
@@ -74,6 +74,8 @@ export interface ConversationState {
   choices: string[];
   /** Those choices take more than one answer ([[CHOICES+: ...]]). */
   multi: boolean;
+  /** The newest refinement of each method ([[METHOD:]]), by lowercased label. */
+  methods: Record<string, MethodUpdate>;
 }
 
 export function deriveConversation(entries: Entry[]): ConversationState {
@@ -90,6 +92,12 @@ export function deriveConversation(entries: Entry[]): ConversationState {
     if (station === null && p.topic) station = p.topic;
     if (pct !== null && station !== null) break;
   }
+  // Each method as the consultant last refined it: later replies win.
+  const methods: Record<string, MethodUpdate> = {};
+  for (const { m, p } of entries) {
+    if (m.role !== "assistant") continue;
+    for (const u of p.methods ?? []) methods[u.label.trim().toLowerCase()] = u;
+  }
   // Each regeneration is a full rebuild, so they are numbered versions.
   const docs = entries.filter(e => e.isDoc);
   const last = lastAssistantIdx >= 0 ? entries[lastAssistantIdx] : null;
@@ -101,6 +109,7 @@ export function deriveConversation(entries: Entry[]): ConversationState {
     lastAssistantIdx,
     choices: last && !last.isError ? last.p.choices : [],
     multi: !!last && !last.isError && last.p.multi,
+    methods,
   };
 }
 

@@ -26,7 +26,7 @@ export function saveDraft(projectId: string, draft: DraftState, storage: Pick<St
   try {
     const all = read(storage);
     delete all[projectId]; // re-insert last: insertion order is the age
-    all[projectId] = draft;
+    all[projectId] = { kind: draft.kind, status: draft.status, drafts: draft.drafts, basis: draft.basis };
     const ids = Object.keys(all);
     for (const id of ids.slice(0, Math.max(0, ids.length - KEEP))) delete all[id];
     storage.setItem(DRAFT_KEY, JSON.stringify(all));

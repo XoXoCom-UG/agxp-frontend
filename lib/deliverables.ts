@@ -208,6 +208,55 @@ export function isOptimizeCommand(text: string): boolean {
   return text.trim().startsWith(OPTIMIZE_PREFIX);
 }
 
+/* ---------------------------------------------------------------------------
+   REFINE A METHOD (Ana, 2026-12-04)
+
+   Each method in the Methods panel has a first draft written from the
+   prompt, with how much of it the prompt covered and what is still missing.
+   "Refine" asks the consultant to explain that method better and ask the
+   questions that make it exact for this person — and to hand the sharper
+   version back as a [[METHOD:]] marker, which the panel shows in place of the
+   draft. The draft itself travels in the command: the consultant never saw it.
+   Sent as a user turn like the others, shown as one quiet line.
+   --------------------------------------------------------------------------- */
+
+const REFINE_PREFIX =
+  "(Systemhinweis, nicht vom Nutzer getippt: Der Nutzer will die Methode „";
+
+/** Draft text inside the command: one line, no markers, no closing quote that ends the label. */
+function quoted(text: string, max: number): string {
+  return text.replace(/\[\[|\]\]/g, "").replace(/[„“"]/g, "'").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+export function refineMethodPrompt(label: string, draft?: { text: string; missing?: string }): string {
+  const clean = label.replace(/[„“"]/g, "").trim();
+  const known = draft?.text ? ` Erster Entwurf aus seinem Prompt: „${quoted(draft.text, 500)}“.` : "";
+  const gap = draft?.missing ? ` Laut Entwurf fehlt noch: „${quoted(draft.missing, 200)}“.` : "";
+  return (
+    `${REFINE_PREFIX}${clean}“ verfeinern.${known}${gap} Erkläre zuerst in höchstens drei kurzen Sätzen, ` +
+    `was diese Methode macht und was sie für SEIN Projekt bringt — in seinen Worten, ohne Fachjargon. ` +
+    `Stell dann genau EINE Frage, die den Entwurf am meisten genauer macht (das Wichtigste, was fehlt), mit ` +
+    `CHOICES, wenn sich Antworten anbieten. Bleib bei dieser Methode, bis sie zu dem passt, was er will — in ` +
+    `der Regel zwei bis vier Fragen. Nach JEDER seiner Antworten zu dieser Methode hängst du die verbesserte ` +
+    `Fassung als Marker an: [[METHOD: ${clean} | NN | was die Methode jetzt für sein Projekt sagt, zwei bis ` +
+    `vier Sätze]]. Ist sie fertig, sag das in einem Satz und frag mit CHOICES, ob ihr eine weitere Methode ` +
+    `verfeinert oder das Dokument erstellt. Gib dabei KEIN [[TOPIC]] und KEIN [[PROGRESS]] aus.)`
+  );
+}
+
+export function isRefineCommand(text: string): boolean {
+  return text.trim().startsWith(REFINE_PREFIX);
+}
+
+/** The method a refine command named, for the line the chat shows. */
+export function refinedMethod(text: string): string {
+  const t = text.trim();
+  if (!t.startsWith(REFINE_PREFIX)) return "";
+  const rest = t.slice(REFINE_PREFIX.length);
+  const end = rest.indexOf("“");
+  return end >= 0 ? rest.slice(0, end) : "";
+}
+
 /**
  * Is this user message the button, rather than something the person typed?
  *
@@ -222,7 +271,7 @@ export function isDeliverableCommand(text: string): boolean {
   // "Skip this step" is a button press of the same kind: everything that
   // must not count it as typed (the project name, the language, the turn
   // count, the peer transcript) asks this one function.
-  if (isSkipCommand(t) || isDiscussCommand(t) || isOptimizeCommand(t)) return true;
+  if (isSkipCommand(t) || isDiscussCommand(t) || isOptimizeCommand(t) || isRefineCommand(t)) return true;
   return ALL_DELIVERABLES.some(
     d => t === d.generatePrompt.trim() || t === d.regeneratePrompt.trim(),
   );
@@ -596,14 +645,33 @@ const CHANGE: Deliverable = {
   ...promptsFor("Adoption Plan", "groups, numbers and dates"),
 };
 
+/**
+ * The Coach's people-side methods, now the consultant's (Ana, 2026-12-04): one
+ * triggered method, People & Change, after the type's own stations and before
+ * the document's next steps. The Change Manager is the exception — its whole
+ * document is the people side already.
+ */
+const people = M.peopleChange();
+function withPeopleSide(d: Deliverable): Deliverable {
+  const next = d.sections.findIndex(x => x.title === SEC_NEXT_STEPS.title);
+  const at = next >= 0 ? next : d.sections.length;
+  return {
+    ...d,
+    stations: [...d.stations, people.station],
+    sections: [...d.sections.slice(0, at), people.section, ...d.sections.slice(at)],
+  };
+}
+
 /** The consultant types' documents, by TYPE_CATALOG id (lib/agent-types.ts). */
-export const CONSULTANT_DELIVERABLES: Record<string, Deliverable> = {
-  strategy: STRATEGY,
-  ...SHEET_DELIVERABLES,
-  architect: ARCHITECT,
-  change: CHANGE,
-  ...MAINSTREAM_DELIVERABLES,
-};
+export const CONSULTANT_DELIVERABLES: Record<string, Deliverable> = Object.fromEntries(
+  Object.entries({
+    strategy: STRATEGY,
+    ...SHEET_DELIVERABLES,
+    architect: ARCHITECT,
+    change: CHANGE,
+    ...MAINSTREAM_DELIVERABLES,
+  } as Record<string, Deliverable>).map(([id, d]) => [id, id === "change" ? d : withPeopleSide(d)]),
+);
 
 const COACH: Deliverable = {
   title: "Change Plan",
@@ -642,7 +710,7 @@ const COACH: Deliverable = {
  * type works as.
  */
 export const DELIVERABLES: Record<AgentType, Deliverable> = {
-  consultant: STRATEGY,
+  consultant: CONSULTANT_DELIVERABLES.strategy,
   coach: COACH,
 };
 
@@ -738,7 +806,13 @@ WICHTIG — dieser Nutzer ist auf der kostenlosen Stufe: Das Interview endet nac
     `geschrieben wie in der Agenda oben (englisch).\n` +
     `[[PROGRESS: NN]] — 0-100 in 5er-Schritten, wie bereit du bist, "${d.title}" zu erstellen. ` +
     `Orientierung: abgeschlossene Stationen geteilt durch ${total}, mal 100. Erhöhe den Wert nur, wenn ` +
-    `der Nutzer tatsächlich neue relevante Informationen geliefert hat.\n\n` +
+    `der Nutzer tatsächlich neue relevante Informationen geliefert hat.\n` +
+    // Ana, 2026-12-04: the Methods panel shows each method's state beside the
+    // chat; this is how it learns that the conversation made one sharper.
+    `[[METHOD: Label | NN | Text]] — NUR wenn deine Antwort eine Station inhaltlich weiterbringt: Label EXAKT ` +
+    `wie in der Agenda, NN 0-100 wie vollständig diese eine Station jetzt ist, Text zwei bis vier Sätze, was ` +
+    `sie für dieses Projekt jetzt sagt (nur Gesagtes, ohne Zeilenumbrüche und ohne eckige Klammern). Höchstens ` +
+    `zwei pro Antwort.\n\n` +
     `Bei 100 fragst du explizit (mit CHOICES), ob du "${d.title}" jetzt erstellen sollst. Der Nutzer ` +
     `kann das Dokument aber jederzeit früher anfordern — dann erstellst du es mit dem, was du hast, ` +
     `und markierst fehlende Punkte klar als "offen".\n\n` +

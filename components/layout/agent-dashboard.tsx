@@ -451,8 +451,10 @@ function FreeSlot({ onAdd }: { onAdd: () => void }) {
  * Assistant, the earlier agents and the archive. Opening a card still grows it
  * out of its place over the board.
  */
-export function AgentBoard({ agents, usage, plan, onArchive, onRestore, onAdd }: {
+export function AgentBoard({ agents, usage, plan, overview, onArchive, onRestore, onAdd }: {
   agents: Agent[]; usage: Record<string, AgentUsage>;
+  /** The team's numbers, at the top of the column on the left (Ana, 2026-12-04). */
+  overview?: React.ReactNode;
   /** How many consultants the team may hold. */
   plan: Plan;
   onArchive: (a: Agent) => void; onRestore: (a: Agent) => void; onAdd: () => void;
@@ -553,6 +555,7 @@ export function AgentBoard({ agents, usage, plan, onArchive, onRestore, onAdd }:
   return (
     <section className="agx-role agx-board-grid" ref={roleRef} aria-label={label}>
       <div className="agx-side" inert={blocking ? true : undefined}>
+        {overview}
         <p className="agx-side-h">{label}</p>
         <div className="agx-filters" role="tablist" aria-orientation="vertical" aria-label={tr("Filter agents")} onKeyDown={onKey}>
           {filters.map((f, i) => (
@@ -564,10 +567,11 @@ export function AgentBoard({ agents, usage, plan, onArchive, onRestore, onAdd }:
             </button>
           ))}
         </div>
-        {/* How many of the plan's places are taken: the one limit the plan has. */}
-        <p className="agx-room">
+        {/* How many of the plan's places are taken: the one limit the plan has.
+            Said by the overview when there is one. */}
+        {!overview && <p className="agx-room">
           {tr(plan.maxAgents === 1 ? "{used} of 1 consultant" : "{used} of {max} consultants", { used, max: plan.maxAgents })}
-        </p>
+        </p>}
       </div>
 
       <div className="agx-cards" ref={cardsRef} role="tabpanel" inert={blocking ? true : undefined}

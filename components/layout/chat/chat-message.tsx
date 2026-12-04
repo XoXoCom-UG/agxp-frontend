@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Entry } from "@/lib/conversation-state";
 import { errorText } from "@/lib/conversation-state";
-import { isDeliverableCommand, isSkipCommand, skippedStation, isDiscussCommand, discussedMethod, isOptimizeCommand } from "@/lib/deliverables";
+import { isDeliverableCommand, isSkipCommand, skippedStation, isDiscussCommand, discussedMethod, isOptimizeCommand, isRefineCommand, refinedMethod } from "@/lib/deliverables";
 import { md } from "@/lib/markdown";
 import { streamingText, streamIsDocument } from "@/lib/message-markers";
 import { ThinkingOrb } from "@/components/layout/thinking-orb";
@@ -147,11 +147,19 @@ export function ChatMessage({ entry, agentName, docTitle, isNew, isLeaving, isLa
         </div>
       );
     }
+    if (isRefineCommand(m.content)) {
+      return (
+        <div className="msg-command">
+          <IconArrow size={11} />
+          <span>{tr("You asked to refine: {label}", { label: refinedMethod(m.content) })}</span>
+        </div>
+      );
+    }
     if (isOptimizeCommand(m.content)) {
       return (
         <div className="msg-command">
           <IconArrow size={11} />
-          <span>{tr("You asked to optimize all methods")}</span>
+          <span>{tr("You asked to refine all methods")}</span>
         </div>
       );
     }
@@ -179,7 +187,7 @@ export function ChatMessage({ entry, agentName, docTitle, isNew, isLeaving, isLa
               ))}
             </span>
           )}
-          {p.files.length ? p.text : m.content}
+          <UserText text={p.files.length ? p.text : m.content} />
         </div>
         {m.column_type === "coach" && <time className="msg-time is-user" dateTime={m.created_at}>{clock(m.created_at)}</time>}
       </>
@@ -285,5 +293,21 @@ export function ChatStreaming({ streamText, agentName, docTitle, waitingLong }: 
     <div className="msg-agent streaming">
       <div className="txt" dangerouslySetInnerHTML={{ __html: md(streamingText(streamText)) }} />
     </div>
+  );
+}
+
+/**
+ * What the person wrote. A message that opens with a "> " line carries a quote
+ * from "Ask Assistant" (the text they selected): it is drawn as a quote above
+ * their question instead of as a raw angle bracket.
+ */
+function UserText({ text }: { text: string }) {
+  const m = /^> ([^\n]+)\n\n?([\s\S]*)$/.exec(text);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      <span className="mu-quote">{m[1]}</span>
+      {m[2]}
+    </>
   );
 }

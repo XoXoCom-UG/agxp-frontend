@@ -35,33 +35,57 @@ export interface Spot {
  */
 export const TOUR_SPOTS: Spot[] = [
   {
+    anchor: "prompt-pad",
+    title: "Write your prompt here",
+    body: "What you want to do, in your own words. Run picks your consultant and drafts its methods right away.",
+    prefer: "bottom",
+  },
+  {
+    anchor: "prompt-help",
+    title: "Help with the prompt",
+    body: "Prompt Library has lists to fill in and examples, Consulting Methods explains every method, and the quick questions write the prompt for you.",
+    prefer: "top",
+  },
+  {
     anchor: "new-task",
-    title: "Start a task here",
-    body: "Every piece of work begins here. Nothing is created until you actually pick an agent, so pressing it costs nothing.",
+    title: "A new project starts here",
+    body: "It opens an empty Prompt Pad. Nothing is saved until you press Start, so it costs nothing.",
     prefer: "bottom",
   },
   {
     anchor: "panel-consultant",
     title: "Your Consultant sits on this side",
-    body: "This half is one conversation, working toward the Transformation Concept.",
+    body: "You write to the Consultant. It guides you through your project and builds your document from what you work out together.",
     prefer: "right",
-  },
-  {
-    anchor: "panel-switch",
-    title: "Methods here, the Coach one tab away",
-    body: "While you talk to the Consultant, this side shows what is being built. Open Coach for a second conversation and a second document — both stay live, and switching never loses what you typed.",
-    prefer: "left",
   },
   {
     anchor: "composer",
     title: "Answer here",
-    body: "Type, or press one of the suggested answers above the box. The paper clip takes PDFs and images — the agents read them directly.",
+    body: "Type, or press one of the suggested answers above the box. The paper clip takes PDFs and images, and the consultant reads them directly.",
     prefer: "top",
   },
   {
     anchor: "rail",
-    title: "How far along you are",
-    body: "The steps you work through, and the document as it fills in. This is also where you generate it once there is enough.",
+    title: "How much is generated",
+    body: "All your methods together, from your prompt and every answer since. Refine all methods starts the questions for all of them at once.",
+    prefer: "left",
+  },
+  {
+    anchor: "methods",
+    title: "Each method, with how far it is",
+    body: "Open one to see what your prompt gave it and what is still missing. Refine has your consultant explain it and ask what makes it exact.",
+    prefer: "left",
+  },
+  {
+    anchor: "document",
+    title: "The whole document, under the methods",
+    body: "It grows with every answer. Create the full document whenever you want it, and open it to read, export or compare versions.",
+    prefer: "left",
+  },
+  {
+    anchor: "panel-switch",
+    title: "Methods here, the Assistant one tab away",
+    body: "The Assistant explains terms and answers questions without interrupting your consultant. Select any text and press Explain or Ask Assistant to send it there.",
     prefer: "left",
   },
   {
@@ -72,7 +96,7 @@ export const TOUR_SPOTS: Spot[] = [
   },
   {
     anchor: "agents",
-    title: "The agents you have trained",
+    title: "Your consultants",
     body: "They level up with every project you finish together, and carry what they learned into the next one.",
     prefer: "bottom",
   },
@@ -85,23 +109,23 @@ export const TOUR_SPOTS: Spot[] = [
   {
     anchor: "account",
     title: "You, and how it all looks",
-    body: "Your name, the colour, light or dark — and this tour, whenever you want it again.",
+    body: "Your name, the colour, light or dark, and this tour, whenever you want it again.",
     prefer: "left",
   },
 ];
 
 /**
  * The chat walk (lib/tour.ts, CHAT_TOUR_VERSION): who is who, and where to
- * write. Four stops, in the order a first-time user's eyes go — the agent they
- * are talking to, the box, the second agent, and how far along they are.
- * Anchors are the same ones the long walk uses; a stop whose anchor is not on
- * screen is dropped, exactly as there.
+ * write, then the new parts of the screen (2026-12-04) — the methods with
+ * their percentages, the document under them, and the Assistant with Ask on a
+ * selection. Anchors are the same ones the long walk uses; a stop whose anchor
+ * is not on screen is dropped, exactly as there.
  */
 export const CHAT_SPOTS: Spot[] = [
   {
     anchor: "panel-consultant",
     title: "Start here: this is your Consultant",
-    body: "You write to the Consultant. It guides you through your project step by step and builds your document from what you work out together. Nothing else is needed to get a result.",
+    body: "You write to the Consultant. It already read your prompt and asks only for what is missing. Nothing else is needed to get a result.",
     prefer: "right",
   },
   {
@@ -111,15 +135,21 @@ export const CHAT_SPOTS: Spot[] = [
     prefer: "top",
   },
   {
-    anchor: "panel-switch",
-    title: "The Coach is the second agent",
-    body: "The Coach looks after the people side — who is affected and how the rollout lands — in a conversation of its own. Open it when you want that. Methods shows the work taking shape.",
+    anchor: "methods",
+    title: "Your methods, already drafted",
+    body: "Each one shows how much your prompt could fill in. Open it to see what is missing, and press Refine to make it exact with your consultant.",
     prefer: "left",
   },
   {
-    anchor: "rail",
-    title: "How far along you are",
-    body: "The steps you work through, ticked off as you go. Once there is enough, you can ask for the document from here.",
+    anchor: "document",
+    title: "The document, under the methods",
+    body: "It grows with every answer. Create the full document whenever you are ready.",
+    prefer: "left",
+  },
+  {
+    anchor: "panel-switch",
+    title: "Don't know a word? Ask the Assistant",
+    body: "Select any text in an answer or the document and press Explain. The Assistant answers in its own tab, so your consultant's conversation stays on your project.",
     prefer: "left",
   },
 ];

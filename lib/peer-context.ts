@@ -1,5 +1,5 @@
 import type { AgentType } from "@/lib/agents";
-import { parseMarkers, type TopicMarker } from "./message-markers.ts";
+import { parseMarkers, type TopicMarker, type MethodUpdate } from "./message-markers.ts";
 import { stripMarkerSyntax } from "./chat-input.ts";
 import type { DeliverableDoc } from "@/components/layout/deliverable-view";
 
@@ -123,6 +123,8 @@ export interface RailControls {
   discuss: (label: string) => void;
   /** Start the optional interview: the consultant asks what its first draft lacks. */
   optimize: () => void;
+  /** Refine one method: the consultant explains it and asks what makes it exact. */
+  refine: (label: string, draft?: { text: string; missing?: string }) => void;
 }
 
 export interface PanelSnapshot {
@@ -142,6 +144,8 @@ export interface PanelSnapshot {
    *  Methods panel beside the chat draws both. */
   pct: number;
   station: TopicMarker | null;
+  /** The methods the consultant refined in this conversation ([[METHOD:]]), by lowercased label. */
+  methods: Record<string, MethodUpdate>;
   rail: RailState;
   controls: RailControls;
   busy: boolean;

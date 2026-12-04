@@ -13,10 +13,12 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { describeDbError } from "@/lib/db-error";
 import { AgentNav } from "@/components/layout/agent-nav";
 import { AgentPickerPanel } from "@/components/layout/agent-picker-panel";
-import { ProjectChatPanel } from "@/components/layout/project-chat-panel";
+import { ProjectChatPanel, type AskRequest } from "@/components/layout/project-chat-panel";
+import { SelectionAsk } from "@/components/layout/selection-ask";
 import { StartWorkspace, type Activation } from "@/components/layout/prompt-pad";
 import { activateTeam } from "@/lib/start-flow";
-import type { DraftState } from "@/lib/method-draft";
+import { draftDue, draftSource, type DraftState } from "@/lib/method-draft";
+import { requestMethodDraft } from "@/lib/start-flow";
 import { saveDraft, loadDraft } from "@/lib/method-draft-store";
 import { MethodsPanel } from "@/components/layout/methods-panel";
 import { RightTabs, type RightView } from "@/components/layout/right-tabs";
@@ -144,6 +146,9 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   // What each panel is saying about itself. This screen is the only place that
   // can see both conversations, so it is where one is handed to the other.
   const [snaps, setSnaps] = useState<Partial<Record<AgentType, PanelSnapshot>>>({});
+  /** Text selected on screen and handed to the Assistant (components/layout/selection-ask.tsx). */
+  const [ask, setAsk] = useState<AskRequest | null>(null);
+  const askSeq = useRef(0);
 
   function swapSides() { setSwapped(v => !v); }
   /**
@@ -321,7 +326,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
         && old.agentTurns === s.agentTurns && old.docCount === s.docCount
         && old.pct === s.pct && old.station?.index === s.station?.index
         && old.station?.total === s.station?.total && old.station?.label === s.station?.label
-        && old.controls === s.controls && sameRail(old.rail, s.rail)) return prev;
+        && old.controls === s.controls && old.methods === s.methods && sameRail(old.rail, s.rail)) return prev;
       return { ...prev, [role]: s };
     });
   }, []);
@@ -347,6 +352,36 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     if (project?.id && !draft) setDraft(loadDraft(project.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
+
+  /*
+   * The draft from the conversation (Ana, 2026-12-04: the generated document
+   * belongs under the methods in every project). A project opened from the
+   * history, or in another browser, has no draft from its Run, and a Run whose
+   * draft failed has none either — so it is written from the conversation, the
+   * first prompt included — and every few answers it is written again,
+   * so the document grows with them. The one on screen stays until the new one
+   * lands; a failure keeps it and tries again only after the next answer.
+   */
+  const draftTry = useRef<number | null>(null);
+  const consultantSnap = snaps.consultant;
+  const draftKind = (() => {
+    const a = agents.find(x => x.id === project?.consultant_agent_id);
+    return a ? kindFor(a) : null;
+  })();
+  useEffect(() => {
+    const s = consultantSnap;
+    // From the first prompt on: the transcript has it as soon as Start sent it,
+    // and the draft is its own small request, so it need not wait for the answer.
+    if (!started || !draftKind || !s?.loaded || !s.transcript) return;
+    if (!draftDue(draft, draftKind, s.agentTurns, draftTry.current)) return;
+    const basis = s.agentTurns;
+    draftTry.current = basis;
+    const kind = draftKind;
+    setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: true } : { kind, status: "pending", drafts: [] }));
+    requestMethodDraft(draftSource(s.transcript), kind)
+      .then(drafts => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "ready", drafts, basis })))
+      .catch(() => setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: false } : { kind, status: "failed", drafts: [] })));
+  }, [started, draftKind, consultantSnap, draft]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -432,6 +467,19 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     }
   }
 
+  /**
+   * "Explain" / "Ask Assistant" on a selection: the Assistant comes on screen
+   * — its tab, unfolded, or its pane when stacked — without taking the wide
+   * side from the consultant, and gets the text.
+   */
+  function askAssistant(mode: AskRequest["mode"], text: string) {
+    setAsk({ id: ++askSeq.current, mode, text });
+    if (coachMode === "min") { setUnfolding(true); setCoachMode("split"); }
+    switchRight("coach");
+    setUnseen(u => (u.coach ? { ...u, coach: false } : u));
+    if (stacked) setPane("coach");
+  }
+
   /** What the agent on the other side of the screen has been told so far. */
   function peerFor(role: AgentType): PeerContext | undefined {
     const other = OTHER[role];
@@ -469,10 +517,12 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           topRow={role === "coach" ? sideTabs : undefined}
           openingMessage={role === "consultant" && opening ? opening : undefined}
           onOpeningSent={role === "consultant" ? () => setOpening(null) : undefined}
+          ask={role === "coach" ? ask : undefined}
           // The document card moves to the Methods panel while that is on
           // screen. It comes back here once the side is folded away — and
           // when stacked, where the side is a tab, not a neighbour.
-          hideRail={role === "consultant" && coachMode === "split" && !stacked}
+          // The Assistant writes no document, so it has no document pill at all.
+          hideRail={role === "coach" || (role === "consultant" && coachMode === "split" && !stacked)}
           onActivity={() => noteActivity(role)}
           onOpenDoc={setOpenDoc}
           onChangeAgent={() => changeAgent(role)}
@@ -588,6 +638,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
       <AgentNav started={started} projectName={project?.name} projectCategory={project?.category} />
       {/* First chat only: who is who, where to write (lib/tour.ts, chat walk). */}
       {started && consultantChatting && <ChatTour />}
+      <SelectionAsk enabled={started && !!coachAgent} onAsk={askAssistant} />
       {/* No page title and no description: clicking "New Task" should show the
           two agents and nothing else (Patryk, 2026-09-11 — "wenn es so clean
           ist, weiß der User sofort, was als nächstes zu tun ist"). */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentType } from "@/lib/agents";
 import { IconArrowUp, IconAttach, IconStop, IconX, IconDoc } from "@/components/layout/agxp-icons";
 import { ACCEPT_ATTR, uploadProjectFile, removeProjectFile, fileMarker } from "@/lib/project-files";
@@ -30,7 +30,7 @@ const MAX_H = 220;
  * clicked back into; now only sending is held until the answer lands, and
  * the send button becomes Stop in the meantime.
  */
-export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSend, onStop, onAttentiveChange }: {
+export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSend, onStop, onAttentiveChange, quote, onClearQuote }: {
   role: AgentType;
   sending: boolean;
   /** False until the history is in. */
@@ -43,6 +43,10 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
   onStop: () => void;
   /** The agent looks at the composer while you are writing to it. */
   onAttentiveChange: (attentive: boolean) => void;
+  /** Text selected elsewhere and handed here with "Ask Assistant": it goes
+   *  above the question, quoted, the way ChatGPT's "Ask" does (Ana, 2026-12-04). */
+  quote?: { id: number; text: string } | null;
+  onClearQuote?: () => void;
 }) {
   const t = useT();
   const [input, setInput] = useState("");
@@ -57,7 +61,12 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
   const [wide, setWide] = useState(false);
   const who = role === "coach" ? "assistant" : "consultant";
   // A file on its own is a message: "here, look at this" needs no sentence.
-  const ready = (!!input.trim() || files.length > 0) && !sending && canSend && uploading === 0;
+  const ready = (!!input.trim() || files.length > 0 || !!quote) && !sending && canSend && uploading === 0;
+
+  // A new quote takes the keyboard: the question about it is what comes next.
+  useEffect(() => {
+    if (quote) inputRef.current?.focus({ preventScroll: true });
+  }, [quote?.id, inputRef]); // eslint-disable-line react-hooks/exhaustive-deps
   const canAttach = !!projectId && !sending;
 
   // The composer grows with what you write, up to a cap, then scrolls —
@@ -81,8 +90,11 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
     // The markers ride along in the message text, so an attachment is saved,
     // reloaded and re-sent by the same path everything else uses. Nothing
     // downstream needs to know the composer did this.
-    const text = [input.trim(), ...files.map(fileMarker)].filter(Boolean).join("\n");
+    const quoted = quote ? `> ${quote.text.replace(/\s+/g, " ").trim()}\n\n` : "";
+    const question = input.trim() || (quote ? t("What does this mean?") : "");
+    const text = [quoted + question, ...files.map(fileMarker)].filter(Boolean).join("\n");
     setInput("");
+    onClearQuote?.();
     setFiles([]);
     setFileError(null);
     onSend(text);
@@ -120,6 +132,13 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
     <div className={`chat-input pb${wide ? " is-wide" : ""}`} data-tour="composer">
       <span ref={measureRef} className="pb-measure" aria-hidden="true">{input}</span>
 
+      {quote && (
+        <div className="pb-quote">
+          <span className="pb-quote-t">{quote.text}</span>
+          <button type="button" onClick={onClearQuote} aria-label={t("Remove the quote")}><IconX size={10} /></button>
+        </div>
+      )}
+
       {(files.length > 0 || uploading > 0 || fileError) && (
         <div className="pb-files">
           {files.map(f => (
@@ -152,7 +171,7 @@ export function ChatComposer({ role, sending, canSend, projectId, inputRef, onSe
           aria-label={t(`Message your ${who}`)}
           // The consultant asks and the person answers (3.12.: "Es ist kein
           // 'ask the consultant'"); the Assistant is still the one you ask.
-          placeholder={t(role === "coach" ? "Ask your assistant…" : "Answer your consultant…")} />
+          placeholder={t(quote ? "Ask about the quote…" : role === "coach" ? "Ask your assistant…" : "Answer your consultant…")} />
         {/* aria-disabled rather than disabled while it cannot be used, so it
             stays focusable and the tooltip can say why. */}
         <input ref={pickRef} type="file" className="visually-hidden" multiple

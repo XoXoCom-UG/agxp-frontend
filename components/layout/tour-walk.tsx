@@ -63,14 +63,15 @@ export function TourWalk({ onDone, spots: all = TOUR_SPOTS }: {
   const last = i === spots.length - 1;
 
   const finish = useCallback(() => onDone(), [onDone]);
+  // Finishing is decided outside the state updater: called from inside one,
+  // onDone set the parent's state while React was rendering this walk
+  // ("Cannot update a component while rendering a different component").
   const go = useCallback((d: 1 | -1) => {
-    setI(prev => {
-      const n = prev + d;
-      if (n < 0) return prev;
-      if (n >= spots.length) { finish(); return prev; }
-      return n;
-    });
-  }, [spots.length, finish]);
+    const n = i + d;
+    if (n < 0) return;
+    if (n >= spots.length) { finish(); return; }
+    setI(n);
+  }, [i, spots.length, finish]);
 
   /*
    * Measure, place, and keep doing it.

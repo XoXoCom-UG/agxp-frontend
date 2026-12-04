@@ -5,14 +5,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { listProjects, renameProject, archiveProject, discardEmptyProjects, PLACEHOLDER_PROJECT_NAME, type Project } from "@/lib/projects";
-import { normalizeIndustry, industryHue } from "@/lib/industry";
+import { normalizeIndustry } from "@/lib/industry";
 import { listAgents, type Agent, type AgentType } from "@/lib/agents";
 import { loadProjectStats, type ProjectStats } from "@/lib/project-stats";
 import { templateFor, TYPE_CATALOG } from "@/lib/agent-types";
 import { AgentNav } from "@/components/layout/agent-nav";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
-import { IconIndustry, IconPencil, IconArrow, IconMore, IconSearch, IconPlus, IconAlert, IconRefresh, IconChevronDown, IconCheck, IconArrowUp, IconX } from "@/components/layout/agxp-icons";
-import { AgentMascot } from "@/components/layout/agent-mascot";
+import { IconPencil, IconArrow, IconMore, IconSearch, IconPlus, IconAlert, IconRefresh, IconChevronDown, IconCheck, IconArrowUp, IconX } from "@/components/layout/agxp-icons";
 import { SkeletonRows } from "@/components/layout/skeleton";
 import { EmptyState } from "@/components/layout/empty-state";
 import { agoStr, menuKeyDown, focusFirstMenuItem } from "@/lib/utils";
@@ -255,11 +254,6 @@ function ProjectHistory() {
   }
 
   function agentName(id: string | null) { return id ? agents.find(a => a.id === id)?.name : null; }
-  /** Roles present on this project, consultant first — drives the face stack. */
-  function team(p: Project) {
-    return ([["consultant", p.consultant_agent_id], ["coach", p.coach_agent_id]] as const)
-      .filter(([, id]) => !!id) as [AgentType, string][];
-  }
   /** The name as shown: the placeholder reads "Untitled task", in the chosen language. */
   function shownName(name: string) { return name === PLACEHOLDER_PROJECT_NAME ? tr("Untitled task") : name; }
   function teamLabel(p: Project) {
@@ -573,20 +567,8 @@ function ProjectHistory() {
                 const isRenaming = renamingId === p.id;
                 const menuOpen = menuFor === p.id;
                 const menuId = `${uid}-menu-${p.id}`;
-                const st = stats[p.id];
-                const category = categoryOf(p);
-                const members = team(p);
                 const content = (
                   <>
-                    {/* Who worked on it — you recognise a project by its team
-                        faster than by its name. */}
-                    <span className={`ph-thumb${members.length === 2 ? " duo" : ""}`} aria-hidden="true">
-                      {members.length > 0
-                        ? members.map(([r, id]) => (
-                          <span key={r} className={`ph-face ${r}`}><AgentMascot role={r} size={members.length === 2 ? 40 : 52} agentId={id} /></span>
-                        ))
-                        : <IconIndustry label={category} size={26} />}
-                    </span>
                     <span className="ph-body">
                       {isRenaming ? (
                         <input ref={renameRef} className="pr-rename-input" type="text" value={renameDraft}
@@ -605,22 +587,11 @@ function ProjectHistory() {
                           one: older projects have none, and an empty line
                           would push every row taller for nothing. */}
                       {p.description && <span className="ph-desc">{p.description}</span>}
-                      <span className="ph-meta">
-                        <span className="ph-team">{teamLabel(p)}</span>
-                        {category && (
-                          <>
-                            <span className="ph-sep" aria-hidden="true">|</span>
-                            <span className="ph-ind" style={{ "--ind-hue": industryHue(category) } as React.CSSProperties}>
-                              <IconIndustry label={category} size={15} /><b>{category}</b>
-                            </span>
-                          </>
-                        )}
-                      </span>
                     </span>
+                    {/* Minimal (Ana, 2026-12-04): where it stands and when it last moved, on one line. */}
                     <span className="ph-facts">
-                      <span className={`status-pill ${statusClass(statusOf(p))}`}><span className="sd" />{tr(statusOf(p))}</span>
-                      <span>{st ? tr(st.messages === 1 ? "1 message" : "{n} messages", { n: st.messages }) : ""}{st?.docs ? ` · ${tr(st.docs === 1 ? "1 document" : "{n} documents", { n: st.docs })}` : ""}</span>
-                      <span>{tr("Updated {when}", { when: tr(agoStr(p.last_activity_at)) })}</span>
+                      <span className={`ph-state ${statusClass(statusOf(p))}`}><span className="sd" aria-hidden="true" />{tr(statusOf(p))}</span>
+                      <span className="ph-when">{tr(agoStr(p.last_activity_at))}</span>
                     </span>
                     <span className="ph-open" aria-hidden="true"><IconArrow /></span>
                   </>

@@ -17,7 +17,8 @@ import { draftSystemPrompt, parseDraftReply, MAX_DRAFT_METHODS } from "@/lib/met
  */
 const MODELS = ["claude-haiku-5-5", "claude-sonnet-5"];
 const MAX_PROMPT_CHARS = 6000;
-const MAX_OUTPUT_TOKENS = 1500;
+// Every method of the longest agenda (17) with its text, percentage and gap.
+const MAX_OUTPUT_TOKENS = 4500;
 
 const hits = new Map<string, number[]>();
 function overLimit(userId: string): boolean {

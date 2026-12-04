@@ -77,11 +77,11 @@ export function consultantFor(kind: string, agents: Agent[]): Agent | null {
   return archived[archived.length - 1] ?? null;
 }
 
-async function make(type: "consultant" | "coach", tpl: TypeTemplate): Promise<Agent> {
+async function make(type: "consultant" | "coach", tpl: TypeTemplate, name = tpl.type): Promise<Agent> {
   const all = await listAllMethods();
   const methodIds = all.filter(m => tpl.primary.includes(m.name) || tpl.secondary.includes(m.name)).map(m => m.id);
   if (methodIds.length === 0) throw new StartError("None of this type's methods are in the database yet, so it can't be created.");
-  return createAgent({ type, name: tpl.type, description: "", tagline: tpl.sub, methodIds });
+  return createAgent({ type, name, description: "", tagline: tpl.sub, methodIds });
 }
 
 /**
@@ -124,7 +124,9 @@ export async function activateTeam(input: {
   let assistant: Agent | null = agents.find(a => a.type === "coach" && !a.archived_at) ?? null;
   if (!assistant) {
     try {
-      assistant = await make("coach", TYPE_CATALOG.coach[0]);
+      // Named for what it is (Ana, 2026-12-04): the help beside the consultant,
+      // not a second adviser with a type of its own.
+      assistant = await make("coach", TYPE_CATALOG.coach[0], "Assistant");
       created.push(assistant);
     } catch { assistant = null; }
   }

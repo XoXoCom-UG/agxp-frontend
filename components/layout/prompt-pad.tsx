@@ -10,7 +10,7 @@ import { SUCCESS_EXAMPLES, type SuccessExample } from "@/lib/success-examples";
 import { signalsOf, SIGNALS, type SignalId } from "@/lib/command-signals";
 import { QUICK_QUESTIONS, composeQuick, type QuickAnswers } from "@/lib/quick-start";
 import { requestStartPlan, requestMethodDraft, consultantFor, templateById, StartError } from "@/lib/start-flow";
-import type { DraftState } from "@/lib/method-draft";
+import { draftPct, draftCoverage, type DraftState } from "@/lib/method-draft";
 import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
 import { useT } from "@/lib/language";
@@ -62,6 +62,9 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   const [page, setPage] = useState<Page>("home");
   /** Below ~1000px only one side is drawn: which one. */
   const [pane, setPane] = useState<"left" | "right">("left");
+  /** The method draft, shown here too: what the prompt already gave each method. */
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const showDraft = (d: DraftState | null) => { setDraft(d); onDraft?.(d); };
 
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const prompt = cleanPrompt(text);
@@ -130,10 +133,10 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   /** Writes the first draft of every method in the background. Never blocks, never shows an error. */
   function beginDraft(p: string, kind: string) {
     const run = ++draftRun.current;
-    onDraft?.({ kind, status: "pending", drafts: [] });
+    showDraft({ kind, status: "pending", drafts: [] });
     requestMethodDraft(p, kind)
-      .then(drafts => { if (run === draftRun.current) onDraft?.({ kind, status: "ready", drafts }); })
-      .catch(() => { if (run === draftRun.current) onDraft?.({ kind, status: "failed", drafts: [] }); });
+      .then(drafts => { if (run === draftRun.current) showDraft({ kind, status: "ready", drafts }); })
+      .catch(() => { if (run === draftRun.current) showDraft({ kind, status: "failed", drafts: [] }); });
   }
 
   /** Run: the consultant is chosen and shown; the methods are drafted meanwhile. `given` is a prompt the quick questions wrote. */
@@ -145,7 +148,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
     setPhase("choosing");
     setPage("home");
     draftRun.current++;
-    onDraft?.(null);
+    showDraft(null);
     try {
       const chosen = await requestStartPlan(p);
       setPlan(chosen);
@@ -180,7 +183,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   /** Back to the Prompt Pad to change the prompt: the choice is made again on the next Run. */
   function editPrompt() {
     draftRun.current++;
-    onDraft?.(null);
+    showDraft(null);
     setPlan(null);
     setPhase("write");
     setLeft("pad");
@@ -213,7 +216,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
           ) : left === "pad" ? (
             <div className="pp-col">
               <div className="pp-work">
-                <div className="pp-paper" data-busy={phase === "choosing" || undefined}>
+                <div className="pp-paper" data-busy={phase === "choosing" || undefined} data-tour="prompt-pad">
                   <label htmlFor="pp-area" className="visually-hidden">{tr("Where do you need advice?")}</label>
                   <textarea id="pp-area" ref={areaRef} className="pp-area" value={text} maxLength={MAX}
                     readOnly={phase === "choosing" || phase === "starting"} spellCheck autoFocus
@@ -247,7 +250,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
                   </div>
                 </div>
 
-                <div className="pp-side" role="group" aria-label={tr("Help with your prompt")}>
+                <div className="pp-side" role="group" aria-label={tr("Help with your prompt")} data-tour="prompt-help">
                   <button type="button" className="pp-side-btn" aria-pressed={page === "library"}
                     onClick={() => openPage("library")}>
                     <span className="pp-side-ic" aria-hidden="true"><IconList size={17} /></span>
@@ -299,7 +302,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
               : page === "glossary" ? <MethodGlossary />
                 : phase === "choosing" ? <Choosing />
                   : plan && (phase === "chosen" || phase === "starting")
-                    ? <Generation prompt={prompt} starting={phase === "starting"} error={error} onStart={start} onEdit={editPrompt} />
+                    ? <Generation prompt={prompt} draft={draft} starting={phase === "starting"} error={error} onStart={start} onEdit={editPrompt} />
                     : <p className="cp-quiet">{tr("Your personal consultant is chosen after your first prompt.")}</p>}
           </div>
         </section>
@@ -355,13 +358,15 @@ function Generated({ plan, reuse, starting, onStart, onMissing }: {
 }
 
 /**
- * The right side after Run (3.12., Schritt 4): how much of what a consultant
- * asks first is already in the prompt, what is still missing, and Start — the
- * moment the person should be able to begin. The five things are the ones the
- * Prompt Pad has always read (lib/command-signals.ts), so nothing is guessed.
+ * The right side after Run (3.12., Schritt 4; methods since 2026-12-04, Ana):
+ * the consulting methods as the prompt already fills them — each with how much
+ * of it could be generated and what is still missing — the total, and Start.
+ * While the draft is being written the list waits; if it cannot be written,
+ * the five things the Prompt Pad has always read (lib/command-signals.ts)
+ * stand in, so nothing is guessed either way.
  */
-function Generation({ prompt, starting, error, onStart, onEdit }: {
-  prompt: string; starting: boolean; error: string | null; onStart: () => void; onEdit: () => void;
+function Generation({ prompt, draft, starting, error, onStart, onEdit }: {
+  prompt: string; draft: DraftState | null; starting: boolean; error: string | null; onStart: () => void; onEdit: () => void;
 }) {
   const tr = useT();
   const found = useMemo(() => signalsOf(prompt), [prompt]);
@@ -370,28 +375,52 @@ function Generation({ prompt, starting, error, onStart, onEdit }: {
     today: tr("How it works today"), scale: tr("Size and numbers"),
   };
   const missing = SIGNALS.filter(id => !found[id]);
-  const pct = Math.round(((SIGNALS.length - missing.length) / SIGNALS.length) * 100);
+  const drafted = draft?.status === "ready" && draft.drafts.length > 0 ? draft.drafts : null;
+  const waiting = draft?.status === "pending";
+  const pct = drafted ? draftCoverage(drafted) : Math.round(((SIGNALS.length - missing.length) / SIGNALS.length) * 100);
   return (
     <div className="cp-gen">
-      <h2 className="cp-gen-t">{tr("Generating your consulting methods")}</h2>
-      <div className="cp-gen-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-        aria-label={tr("How much your prompt already covers")}>
-        <span style={{ width: `${pct}%` }} />
+      <h2 className="cp-gen-t">{waiting ? tr("Generating your consulting methods…") : tr("Your consulting methods")}</h2>
+      <div className={`cp-gen-bar${waiting ? " is-wait" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={waiting ? undefined : pct} aria-label={tr("How much your prompt already covers")}>
+        <span style={{ width: `${waiting ? 30 : pct}%` }} />
       </div>
-      <p className="cp-gen-pct">{tr("{n}% achieved with your prompt", { n: String(pct) })}</p>
-      {missing.length > 0 ? (
+      {!waiting && <p className="cp-gen-pct">{tr("{n}% achieved with your prompt", { n: String(pct) })}</p>}
+
+      {waiting ? (
+        <ul className="cp-gen-list" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map(i => <li key={i} className="is-wait" style={{ "--i": i } as React.CSSProperties}><span /><span /></li>)}
+        </ul>
+      ) : drafted ? (
+        <ul className="cp-gen-list">
+          {drafted.map((m, i) => {
+            const p = draftPct(m);
+            return (
+              <li key={m.label} style={{ "--i": i } as React.CSSProperties}>
+                <span className="cp-gen-m">
+                  <b>{m.label}</b>
+                  <span className="cp-gen-mp" aria-label={tr("{n}% generated", { n: p })}><span className="pct-bar" aria-hidden="true"><i style={{ width: `${p}%` }} /></span>{p}%</span>
+                </span>
+                {m.missing && <span className="cp-gen-mm">{tr("Still missing")}: {m.missing}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : missing.length > 0 ? (
         <>
           <p className="cp-gen-l">{tr("This information is still missing:")}</p>
           <ul className="cp-gen-miss">{missing.map(id => <li key={id}>{label[id]}</li>)}</ul>
-          <p className="cp-gen-s">{tr("Edit your prompt, or press Start and your consultant asks for the rest.")}</p>
         </>
-      ) : (
-        <p className="cp-gen-s">{tr("Everything a consultant asks first is there.")}</p>
-      )}
+      ) : null}
+
+      <p className="cp-gen-s">
+        {pct >= 100 ? tr("Everything a consultant asks first is there.")
+          : tr("Edit your prompt, or press Start: you see the whole draft beside the chat and refine each method with your consultant.")}
+      </p>
       {error && <ErrorLine text={error} />}
       <div className="cp-gen-actions">
         <button type="button" className="back-link" onClick={onEdit}><IconBack size={13} />{tr("Edit your prompt")}</button>
-        <button type="button" className="cs-start" disabled={starting} onClick={onStart}>
+        <button type="button" className="cs-start" disabled={starting} onClick={onStart} data-tour="start">
           {starting ? <span className="spinner" aria-hidden="true" /> : <>{tr("Start")}<IconArrow size={16} /></>}
         </button>
       </div>
