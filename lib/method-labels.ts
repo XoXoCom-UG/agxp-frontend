@@ -35,6 +35,8 @@ const LABELS: Record<string, string> = {
   "Scenario Planning": "Best, base and worst case",
   "Future Headline": "Your success as a headline",
   "Consultant-Coach Debate": "Both sides, then you decide",
+  // The Coach's methods, now the consultant's (2026-12-04).
+  "People & Change": "How your people come along",
   "As-Is / To-Be": "Today against after the project",
   "Requirements (User Stories + MoSCoW)": "What it must do, in testable stories",
   "Pain Point Heatmap": "Which problem to fix first",
@@ -127,6 +129,7 @@ const BLURBS: Record<string, string> = {
   "Scenario Planning": "Best, base and worst case, each with an early warning sign.",
   "Future Headline": "Write the headline of your success; work backwards.",
   "Consultant-Coach Debate": "Three arguments for, three against, and you choose.",
+  "People & Change": "Who is affected, what worries them, how they are told and trained. Only if your project changes how people work.",
   "As-Is / To-Be": "How it works today and how it should work after.",
   "Requirements (User Stories + MoSCoW)": "User stories with acceptance criteria and a priority.",
   "Pain Point Heatmap": "Pain points scored by how often and how badly.",

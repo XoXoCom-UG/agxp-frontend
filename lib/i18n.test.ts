@@ -19,6 +19,8 @@ const FILES = [
   "components/layout/new-task-screen.tsx",
   "components/layout/methods-panel.tsx",
   "components/layout/prompt-pad.tsx",
+  "components/layout/selection-ask.tsx",
+  "components/layout/project-chat-panel.tsx",
   "components/layout/message-actions.tsx",
   "components/layout/chat/chat-message.tsx",
   "components/layout/agent-dashboard.tsx",

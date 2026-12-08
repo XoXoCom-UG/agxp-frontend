@@ -99,23 +99,54 @@ export const scenarioPlanning = (): MethodParts => part(
     "Szenarien am meisten auseinanderzieht. Trifft das nicht zu, lass den Block weg und schreib genau einen Satz dazu.",
 );
 
-/** Consultant-Coach Debate — Strategy Consultant, Solution Architect. */
+/**
+ * Consultant-Coach Debate — Strategy Consultant, Solution Architect. The name
+ * stays (it is a row in `methods`), but since the Coach became the Assistant
+ * (Ana, 2026-12-04) the consultant argues both sides itself.
+ */
 export const debate = (): MethodParts => part(
   "Decision debate",
-  "Consultant and Coach argue both sides; you decide. Only for a big trade-off.",
+  "Three arguments for, three against; you decide. Only for a big trade-off.",
   only("eine große Entscheidung mit Zielkonflikten ansteht") +
-    "Streitgespräch Consultant–Coach, in vier Schritten: (1) Benenne die Entscheidung in einem Satz. " +
-    "(2) DU argumentierst DAFÜR — genau drei Argumente, je ein Satz. (3) Sag dem Nutzer, dass er im Coach-Fenster " +
-    "die drei Argumente DAGEGEN abholen kann (der Coach liest dieses Gespräch mit); lies sie dann im parallelen " +
-    "Gespräch nach und gib sie wörtlich weiter, statt sie zu erfinden. Liegen sie noch nicht vor, frag den Nutzer, " +
-    "ob er sie holen will. (4) Der Nutzer wählt. Halte die Entscheidung mit seiner Begründung fest. Du entscheidest " +
-    "nicht für ihn.",
-  "Streitgespräch Consultant–Coach",
+    "Streitgespräch Pro und Contra, in vier Schritten: (1) Benenne die Entscheidung in einem Satz. " +
+    "(2) Argumentiere DAFÜR — genau drei Argumente, je ein Satz. (3) Wechsle die Seite und argumentiere ebenso ehrlich " +
+    "DAGEGEN — genau drei Argumente, je ein Satz, die auf die Argumente dafür eingehen; kein Strohmann. (4) Der Nutzer " +
+    "wählt. Halte die Entscheidung mit seiner Begründung fest. Du entscheidest nicht für ihn.",
+  "Streitgespräch Pro und Contra",
   "Nur wenn im Gespräch eine große Entscheidung mit Zielkonflikten diskutiert wurde: je Entscheidung (meist 1-2) " +
-    "ein `agxp-debate` Block mit den Zeilen `Entscheidung: …`, `Dafür | …` (die drei Argumente des Consultants, mit `;` " +
-    "getrennt, im Wortlaut), `Dagegen | …` (die drei des Coaches, im Wortlaut) und `Wahl | Entscheidung des Nutzers | " +
+    "ein `agxp-debate` Block mit den Zeilen `Entscheidung: …`, `Dafür | …` (die drei Argumente dafür, mit `;` " +
+    "getrennt), `Dagegen | …` (die drei dagegen) und `Wahl | Entscheidung des Nutzers | " +
     "Begründung`. Stammt die Wahl noch nicht vom Nutzer, steht dort `Wahl | offen`. Danach höchstens 2 Bullets: was " +
     "die Entscheidung kippen würde. Gab es keine solche Entscheidung, lass den Block weg und schreib genau einen Satz dazu.",
+);
+
+/**
+ * People & Change — the Coach's Change Plan, moved to the consultant (Ana,
+ * 2026-12-04: "metodele coachului sunt la consultant ... depinde de promptul
+ * userului"). Every consultant type except the Change Manager, who has the
+ * full people-side set of its own, carries it with a trigger: it runs when the
+ * project changes how people work, and is skipped in one sentence otherwise.
+ * The six stations of the old Change Plan (affected roles, mood and
+ * resistance, communication, skills, champions, rollout) are its steps.
+ */
+export const PEOPLE_CHANGE = "People & Change";
+const PEOPLE_WHEN = "das Projekt verändert, wie Menschen arbeiten (andere Abläufe, Rollen, Werkzeuge oder Teams)";
+export const peopleChange = (): MethodParts => part(
+  "People & change",
+  "Who is affected, their worries, how you tell and train them. Skipped if nobody's work changes.",
+  only(PEOPLE_WHEN) +
+    "Menschen und Veränderung — die menschliche Seite des Projekts, in bis zu sechs Schritten, je EINE Frage: " +
+    "(1) Wer ist betroffen (Rollen, Teams, Anzahl Menschen, wer merkt es am stärksten)? (2) Wie ist die Stimmung — " +
+    "konkrete Sorgen und Widerstände, möglichst im Wortlaut, und was dahinter steckt? (3) Was wurde schon " +
+    "kommuniziert, von wem, über welchen Kanal? (4) Was müssen die Leute neu können, und wie lernen sie am liebsten? " +
+    "(5) Wer könnte Multiplikator sein? (6) Wann ist welche Gruppe dran, was wird zuerst pilotiert? Schritte, die " +
+    "das Gespräch schon beantwortet hat, überspringst du.",
+  "Menschen und Veränderung",
+  "Nur wenn " + PEOPLE_WHEN + ": zuerst ein `agxp-stakeholders` Block mit allen betroffenen Gruppen. Danach " +
+    `${TABLE_RULE}: Widerstand (im Wortlaut) | Was dahinter steckt | Antwort | Wer spricht. 2-4 Zeilen. Danach ein ` +
+    "`agxp-roadmap` Block mit 3 Phasen — informieren, schulen, einführen — und je 1-3 Maßnahmen (Kanal, Schulung, " +
+    "welche Gruppe wann). Danach höchstens 3 Bullets: wer zuerst Aufmerksamkeit braucht und woran man merkt, dass " +
+    "die Veränderung angenommen wird. Trifft das nicht zu, lass die Sektion bis auf genau einen Satz weg, warum.",
 );
 
 /* ============================ SHARED METHODS ============================= */

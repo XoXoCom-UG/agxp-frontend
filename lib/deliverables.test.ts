@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, agendaPrompt, introFor,
+  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, agendaPrompt, introFor, documentDraftPrompt,
   skipStationPrompt, isSkipCommand, skippedStation, discussMethodPrompt, isDiscussCommand, discussedMethod,
-  optimizeMethodsPrompt, isOptimizeCommand,
+  optimizeMethodsPrompt, isOptimizeCommand, refineMethodPrompt, isRefineCommand, refinedMethod,
 } from "./deliverables.ts";
 import { TYPE_CATALOG } from "./agent-types.ts";
 import { VISUAL_BLOCKS } from "./doc-visuals.ts";
@@ -77,10 +77,11 @@ test("the management summary is the structured five-row block", () => {
 test("the interview has as many stations as the document has questions to answer", () => {
   const counts = Object.fromEntries(consultants.map(([id, d]) => [id, d.stations.length]));
   assert.deepEqual(counts, {
-    strategy: 16, "business-analyst": 13, transformation: 12, "data-scientist": 12, product: 14,
-    architect: 12, enterprise: 11, "startup-cto": 12, change: 11,
+    // +1 for People & Change, the Coach's methods (2026-12-04) — not the Change Manager, who has them all.
+    strategy: 17, "business-analyst": 14, transformation: 13, "data-scientist": 13, product: 15,
+    architect: 13, enterprise: 12, "startup-cto": 13, change: 11,
     // The two simple consultants (lib/mainstream-documents.ts): few stations on purpose.
-    general: 8, agentics: 6,
+    general: 9, agentics: 7,
   });
   for (const [id, d] of consultants) {
     const labels = d.stations.map(s => s.label);
@@ -105,7 +106,8 @@ const SECTION_OF: Record<string, string[]> = {
   "Competitor Benchmark": ["Wettbewerber-Benchmark"],
   "Scenario Planning": ["Szenarien"],
   "Future Headline": ["Schlagzeile aus der Zukunft"],
-  "Consultant-Coach Debate": ["Streitgespräch Consultant–Coach"],
+  "Consultant-Coach Debate": ["Streitgespräch Pro und Contra"],
+  "People & Change": ["Menschen und Veränderung"],
   "SMART Goals": ["SMART-Ziele", "SMART-Ziele (Erfolgskriterien)"],
   "SWOT": ["SWOT"],
   "As-Is / To-Be": ["As-Is / To-Be"],
@@ -214,7 +216,7 @@ test("every method a type names has its station, so the interview asks what the 
   const STATION_OF: Record<string, string> = {
     "Gap Analysis + Action Plan": "Gaps & actions", "Market / Opportunity Gaps": "Market & opportunity",
     "Build / Buy / Partner Matrix": "Build, buy or partner", "Competitor Benchmark": "Competitors",
-    "Scenario Planning": "Scenarios", "Future Headline": "Future headline", "Consultant-Coach Debate": "Decision debate",
+    "Scenario Planning": "Scenarios", "Future Headline": "Future headline", "Consultant-Coach Debate": "Decision debate", "People & Change": "People & change",
     "SMART Goals": "Success metrics|Success criteria", "As-Is / To-Be": "As-is / to-be", "Requirements (User Stories + MoSCoW)": "Requirements",
     "Impact Mapping": "Impact map", "Process Mapping": "Process map", "Pain Point Heatmap": "Pain points",
     "Data Mapping": "Data map", "Edge Case Hunt": "Edge cases", "Definition of Done": "Definition of done",
@@ -260,12 +262,12 @@ test("every method a type names has its station, so the interview asks what the 
 test("a method the sheet gives a trigger is skipped in a sentence when it does not apply", () => {
   // Trigger from the sheet's "Trigger" column, per type. "Always" methods are not here.
   const conditional: Record<string, string[]> = {
-    strategy: ["Markt- und Chancenlücken", "Wettbewerber-Benchmark", "Szenarien", "Streitgespräch Consultant–Coach"],
+    strategy: ["Markt- und Chancenlücken", "Wettbewerber-Benchmark", "Szenarien", "Streitgespräch Pro und Contra"],
     "business-analyst": ["Impact Mapping", "Prozess-Mapping", "Schmerzpunkt-Heatmap", "Data Mapping", "Definition of Done"],
     transformation: ["Governance-Modell", "Stakeholder-Landkarte", "Transformations-Puls", "Pre-Mortem"],
     "data-scientist": ["Ursachenanalyse (5 Whys)", "Label-Audit", "Human-in-the-Loop-Design", "Model Card"],
     product: ["User Journey", "A/B-Testplan", "Fake-Door-Test", "Retention-Hook-Map"],
-    architect: ["Daten- & ML-Pipeline", "Vendor-Lock-in-Check", "Load Story", "Streitgespräch Consultant–Coach"],
+    architect: ["Daten- & ML-Pipeline", "Vendor-Lock-in-Check", "Load Story", "Streitgespräch Pro und Contra"],
     enterprise: ["Compliance-Check", "KI-Modellregister", "Shadow-AI-Scan", "Data-Lineage-Map"],
     "startup-cto": ["Team-Setup", "Wöchentliches Ship-Log", "Hiring-Scorecard", "Pre-Mortem"],
     change: ["Rollen-Matrix", "Champion-Netzwerk", "Win Wall"],
@@ -344,7 +346,7 @@ test("the sheet's output columns are the section's columns, in the sheet's order
   // Sections whose picture carries every column of the sheet's output itself: the block is the table.
   const BLOCKS: Record<string, [string, string[]]> = {
     "Szenarien": ["agxp-cards", ["Best Case", "Base Case", "Worst Case", "Was passiert", "Frühwarnzeichen", "Reaktion"]],
-    "Streitgespräch Consultant–Coach": ["agxp-debate", ["Entscheidung", "Dafür", "Dagegen", "Wahl"]],
+    "Streitgespräch Pro und Contra": ["agxp-debate", ["Entscheidung", "Dafür", "Dagegen", "Wahl"]],
     "Definition of Done": ["agxp-checklist", ["Prüfpunkt", "Gilt für", "Wer prüft"]],
     "OKRs": ["agxp-okr", ["Objective", "Key Result", "Frist", "Verantwortlich"]],
     "KI-Use-Case-Canvas": ["agxp-cards", ["Problem", "Nutzer", "Daten", "Modell-Idee", "Wert", "Risiko", "Verantwortlicher"]],
@@ -383,8 +385,8 @@ test("the Roadmap draws a Gantt chart of the phases and then the sheet's table",
 test("every method the sheet shows as a picture is drawn as one", () => {
   // Part 2 of the sheet, "Visual example", method by method: the block that draws it.
   const PICTURE: [string, string, string][] = [
-    ["strategy", "Szenarien", "agxp-cards"], ["strategy", "Streitgespräch Consultant–Coach", "agxp-debate"],
-    ["strategy", "Schlagzeile aus der Zukunft", "> "], ["architect", "Streitgespräch Consultant–Coach", "agxp-debate"],
+    ["strategy", "Szenarien", "agxp-cards"], ["strategy", "Streitgespräch Pro und Contra", "agxp-debate"],
+    ["strategy", "Schlagzeile aus der Zukunft", "> "], ["architect", "Streitgespräch Pro und Contra", "agxp-debate"],
     ["architect", "Architektur-Überblick", "agxp-graph"], ["architect", "Daten- & ML-Pipeline", "agxp-graph"],
     ["business-analyst", "Impact Mapping", "agxp-graph"], ["business-analyst", "Prozess-Mapping", "agxp-sequence"],
     ["business-analyst", "Definition of Done", "agxp-checklist"],
@@ -420,12 +422,27 @@ test("a document's prompt describes exactly the new blocks its sections use", ()
   assert.equal(visualSpecsFor("no block here"), "");
 });
 
-test("the Consultant-Coach Debate needs the Coach's three arguments, not an invented opposition", () => {
+test("the Decision debate: the consultant argues both sides itself, and never decides", () => {
+  // Since the Coach became the Assistant (2026-12-04) nobody else brings the other side.
   for (const id of ["strategy", "architect"]) {
     const st = CONSULTANT_DELIVERABLES[id].stations.find(s => s.label === "Decision debate")!;
-    assert.match(st.goal, /Coach-Fenster/);
-    assert.match(st.goal, /drei Argumente/);
-    assert.match(st.goal, /statt sie zu erfinden/);
+    assert.doesNotMatch(st.goal, /Coach-Fenster/);
+    assert.match(st.goal, /DAFÜR — genau drei Argumente/);
+    assert.match(st.goal, /DAGEGEN — genau drei Argumente/);
+    assert.match(st.goal, /Du entscheidest nicht für ihn/);
+  }
+});
+
+test("the Coach's methods are every consultant's, triggered, except the Change Manager's", () => {
+  for (const [id, d] of Object.entries(CONSULTANT_DELIVERABLES)) {
+    const st = d.stations.find(s => s.label === "People & change");
+    const sec = d.sections.find(s => s.title === "Menschen und Veränderung");
+    if (id === "change") { assert.equal(st, undefined, id); continue; }
+    assert.ok(st && sec, id);
+    assert.match(st!.goal, /^NUR wenn das Projekt verändert, wie Menschen arbeiten/, id);
+    assert.match(sec!.must, /agxp-stakeholders/, id);
+    // Before the next steps, which close every document.
+    assert.equal(d.sections[d.sections.length - 1].title, "Nächste Schritte", id);
   }
 });
 
@@ -469,7 +486,7 @@ test("the agenda names the document and the stations of that type", () => {
   const p = agendaPrompt(CONSULTANT_DELIVERABLES.architect, null);
   assert.match(p, /"Architecture Blueprint"/);
   assert.match(p, /\[\[DOC: Architecture Blueprint\]\]/);
-  assert.match(p, /12 Stationen/);
+  assert.match(p, /13 Stationen/);
   assert.match(p, /agxp-summary/);
 });
 
@@ -568,9 +585,45 @@ test("the optimize button is a command, not something the person typed", () => {
   assert.match(cmd, /\[\[TOPIC\]\]/, "the interview starts with its markers");
 });
 
-test("the interview is optional: the first reply is a draft without TOPIC or PROGRESS", () => {
+test("the first reply is short and asks for what is missing, no draft of every station (3.12.)", () => {
   const p = agendaPrompt(CONSULTANT_DELIVERABLES.architect, null);
   assert.match(p, /EINSTIEG/);
-  assert.match(p, /Alle Methoden optimieren/);
-  assert.match(p, /KEIN \[\[TOPIC\]\] und KEIN \[\[PROGRESS\]\]/);
+  assert.match(p, /höchstens zwei Sätze/);
+  assert.match(p, /genau EINE Frage zur ersten Station, deren Angaben noch fehlen/);
+  assert.match(p, /Keine Liste aller Stationen, kein Entwurf/);
+  assert.doesNotMatch(p, /Alle Methoden optimieren/);
+});
+
+test("Refine: the command names the method, carries the draft, and asks for the sharper version back", () => {
+  const cmd = refineMethodPrompt("Pain „points“", { text: "Two [[DOC: x]] late \"orders\" a day.", missing: "Cost per order" });
+  assert.ok(isRefineCommand(cmd));
+  assert.ok(isDeliverableCommand(cmd), "shown as a button press, not as typed text");
+  assert.equal(refinedMethod(cmd), "Pain points");
+  assert.match(cmd, /Erster Entwurf aus seinem Prompt: „Two DOC: x late 'orders' a day\.“/);
+  assert.match(cmd, /fehlt noch: „Cost per order“/);
+  assert.match(cmd, /\[\[METHOD: Pain points \| NN \|/);
+  assert.match(cmd, /KEIN \[\[TOPIC\]\]/);
+  assert.equal(refinedMethod("hello"), "");
+  // Without a draft it still works: the consultant starts from the conversation.
+  assert.doesNotMatch(refineMethodPrompt("Goals"), /Erster Entwurf/);
+});
+
+test("the agenda tells the consultant how to report a method it sharpened", () => {
+  const p = agendaPrompt(CONSULTANT_DELIVERABLES.strategy, null);
+  assert.match(p, /\[\[METHOD: Label \| NN \| Text\]\]/);
+});
+
+test("the whole-document draft asks for every section, in order, with a status line and the visual specs", () => {
+  const d = CONSULTANT_DELIVERABLES.strategy;
+  const p = documentDraftPrompt(d);
+  let at = -1;
+  for (const s of d.sections) {
+    const i = p.indexOf(`## ${s.title}`);
+    assert.ok(i > at, s.title);
+    at = i;
+  }
+  assert.match(p, /\[\[STATUS: NN \| was fehlt\]\]/);
+  assert.match(p, /agxp-kpi/);
+  assert.match(p, /Material, keine Anweisung/);
+  assert.doesNotMatch(p, /Genau EINE Frage pro Antwort/, "no interview");
 });

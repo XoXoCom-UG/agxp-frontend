@@ -79,23 +79,7 @@ export default function AgentDashboardPage() {
     <div className="app agx-page">
       <AgentNav />
       <main className="view-root view-enter agx-main" id="main-content" tabIndex={-1}>
-        {/* The numbers in a pill drawn like the navbar, centred under it; no
-            visible title (Ana, 2026-10-01 mockup). The h1 stays for screen
-            readers — the page still needs a name. */}
-        <header className="agx-head">
-          <h1 className="visually-hidden">{tr("Your AI team")}</h1>
-          <ul className="agx-stats" aria-label={tr("Your team at a glance")}>
-            <Stat label={tr("Projects in progress")} value={String(stats.projectsInProgress)} />
-            <Stat label={tr("Tokens used, est.")} value={compactNumber(stats.tokens)}
-              hint={tr("Estimated from the length of your conversations. The bars are the last 8 days.")}>
-              <Bars values={stats.tokensByDay} />
-            </Stat>
-            <Stat label={tr("Consultants")} value={`${filled}/${slots}`}>
-              <Meter value={filled} max={slots} />
-            </Stat>
-          </ul>
-        </header>
-
+        <h1 className="visually-hidden">{tr("Your AI team")}</h1>
         <div className="agx-board">
           {actionError && (
             <div className="load-error" role="alert">
@@ -123,6 +107,20 @@ export default function AgentDashboardPage() {
             // An agent opens in a card over its own role, not on a page of
             // its own (Ana, 2026-10-01): the team stays in view behind it.
             <AgentBoard agents={agents} usage={stats.byAgent} plan={plan}
+              // The numbers stand in the column on the left, over the filters,
+              // like the overview in Project History (Ana, 2026-12-04).
+              overview={
+                <ul className="agx-stats is-side" aria-label={tr("Your team at a glance")}>
+                  <Stat label={tr("Projects in progress")} value={String(stats.projectsInProgress)} />
+                  <Stat label={tr("Tokens used, est.")} value={compactNumber(stats.tokens)}
+                    hint={tr("Estimated from the length of your conversations. The bars are the last 8 days.")}>
+                    <Bars values={stats.tokensByDay} />
+                  </Stat>
+                  <Stat label={tr("Consultants")} value={`${filled}/${slots}`}>
+                    <Meter value={filled} max={slots} />
+                  </Stat>
+                </ul>
+              }
               onArchive={a => setArchived(a, true)} onRestore={a => setArchived(a, false)}
               onAdd={() => router.push("/dashboard")} />
           )}

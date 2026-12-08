@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Agent, AgentType } from "@/lib/agents";
 import type { AgentMemory } from "@/lib/agent-memory";
 import type { MemoryNote } from "@/lib/message-markers";
-import type { Deliverable } from "@/lib/deliverables";
+import { DOCUMENT_NAME, type Deliverable } from "@/lib/deliverables";
 import { methodLabel } from "@/lib/method-labels";
 import { experienceFor, nextStepFor, LEVELS, type NextStep } from "@/lib/agent-level";
 import { useMascotLevel } from "@/lib/mascot-level";
@@ -64,7 +64,7 @@ const NEXT_STEP_TEXT: Record<NextStep, string> = {
 };
 
 export function ChatHead({
-  role, agent, deliverable, mascot, attentive, stuck, headExtra, unread, sending,
+  role, agent, mascot, attentive, stuck, headExtra, unread, sending,
   totalProjects, memory, learned, doc, hideRail = false, topRow,
   onFocusPanel, onMinimise, onChangeAgent, onOpenVersion, onGenerate, onRegenerate, onRestoreVersion,
 }: {
@@ -167,8 +167,8 @@ export function ChatHead({
 
       {!hideRail && <button data-tour="rail" className={`doc-pill${ready ? " ready" : ""}${currentDoc ? " done" : ""}`}
         style={{ ["--fill" as string]: (currentDoc ? 100 : pct) / 100 }}
-        aria-expanded={pop === "doc"} data-tooltip={deliverable.title}
-        aria-label={currentDoc ? t("{title}, ready", { title: deliverable.title }) : t("{title}, {pct}% ready", { title: deliverable.title, pct })}
+        aria-expanded={pop === "doc"} data-tooltip={DOCUMENT_NAME}
+        aria-label={currentDoc ? t("{title}, ready", { title: DOCUMENT_NAME }) : t("{title}, {pct}% ready", { title: DOCUMENT_NAME, pct })}
         onClick={() => setPop(p => (p === "doc" ? null : "doc"))}>
         <IconDoc size={12} />
         <span>{currentDoc ? t("ready") : `${pct}%`}</span>
@@ -256,7 +256,7 @@ export function ChatHead({
           onClick={e => e.stopPropagation()}
         >
           <DeliverableRail
-            title={deliverable.title}
+            title={DOCUMENT_NAME}
             totalStations={doc.totalStations}
             pct={pct}
             stationIdx={doc.stationIdx}

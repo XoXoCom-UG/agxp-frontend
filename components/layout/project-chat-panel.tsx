@@ -8,7 +8,7 @@ import { loadAgentMemory, memoryLines, EMPTY_MEMORY, type AgentMemory } from "@/
 import { useAuth } from "@/lib/auth-context";
 import { useEntitlement } from "@/lib/entitlement";
 import { memoryAllowed } from "@/lib/memory-pref";
-import { deliverableFor, isDeliverableCommand, skipStationPrompt, discussMethodPrompt, optimizeMethodsPrompt } from "@/lib/deliverables";
+import { deliverableFor, DOCUMENT_NAME, isDeliverableCommand, skipStationPrompt, discussMethodPrompt, optimizeMethodsPrompt, refineMethodPrompt } from "@/lib/deliverables";
 import { kindFor } from "@/lib/agent-types";
 import { experienceFor } from "@/lib/agent-level";
 import { refreshLevel, useMascotLevel } from "@/lib/mascot-level";
@@ -29,8 +29,12 @@ import { ChatMessage, ChatStreaming } from "@/components/layout/chat/chat-messag
 
 const OPENING: Record<AgentType, string> = {
   consultant: "Hey, what can I do for you today?",
-  coach: "Hey, what would you like to talk through today?",
+  // The Assistant is a help beside the consultant, not a second adviser (Ana, 2026-12-04).
+  coach: "Hi, I'm your assistant. Select any words in your consultant's answers or the document and ask me what they mean, or ask me anything about your project.",
 };
+
+/** A selection handed to the Assistant (components/layout/selection-ask.tsx). */
+export interface AskRequest { id: number; mode: "explain" | "quote"; text: string }
 
 /** Scrolled further than this, the head shows its hairline. */
 const STUCK_AFTER_PX = 4;
@@ -46,7 +50,7 @@ function hasFinePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
 }
 
-export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, peerLoaded = false, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise }: {
+export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise, ask }: {
   project: Project; role: AgentType; agent: Agent;
   /** How many of the user's projects this agent has worked on, this one included. */
   projectCount?: number;
@@ -88,6 +92,9 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
    *  when the conversation is empty and has been read. */
   openingMessage?: string;
   onOpeningSent?: () => void;
+  /** Text selected elsewhere on the screen and handed to the Assistant: "explain"
+   *  asks at once, "quote" puts it above the composer for a question of your own. */
+  ask?: AskRequest | null;
 }) {
   // The document depends on the agent's TYPE, not only on its role: a Solution
   // Architect writes an Architecture Blueprint, a Change Manager an Adoption Plan.
@@ -132,7 +139,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     onActivity?.();
     const preview = previewLine(parsed.text);
     setAnnounce(stopped ? `${agent.name} stopped. ${preview}`
-      : isDoc ? `${agent.name} finished the ${parsed.doc || deliverable.title}.`
+      : isDoc ? `${agent.name} finished the ${DOCUMENT_NAME}.`
       : `${agent.name} replied: ${preview}`);
     // Anything the agent decided to remember shows up in the profile right
     // away, and travels with it into the next project.
@@ -143,7 +150,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     // The document is the moment worth showing — open it right away instead
     // of leaving the user to find a card in the scrollback.
     if (isDoc) {
-      onOpenDoc?.(buildDoc(parsed.text, parsed.doc || deliverable.title, createdAt, version));
+      onOpenDoc?.(buildDoc(parsed.text, DOCUMENT_NAME, createdAt, version));
       mascot.glanceAt("result");
     }
     // The reply is stored before the stream closes, so counting the agent's
@@ -210,6 +217,21 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     chat.send(openingMessage);
     onOpeningSent?.();
   });
+
+  // A selection handed over with "Ask Assistant". Explain goes out at once —
+  // a term that only needs explaining never enters the consultant's chat
+  // (Ana, 2026-12-04); quote waits in the composer for the question. Each
+  // request once, and only once the conversation is read, or it would go out
+  // without its history. A request made while an answer streams waits for it.
+  // The quote is the newest "quote" request until it is sent or removed.
+  const [quoteCleared, setQuoteCleared] = useState(0);
+  const quote = ask?.mode === "quote" && ask.id > quoteCleared ? { id: ask.id, text: ask.text } : null;
+  const askDone = useRef(0);
+  useEffect(() => {
+    if (!ask || ask.mode !== "explain" || ask.id === askDone.current || !loaded || loadError || sending) return;
+    askDone.current = ask.id;
+    chat.send(tr("What does „{text}“ mean here? Explain it in simple words.", { text: ask.text }));
+  }, [ask, loaded, loadError, sending, chat, tr]);
 
   // Following a streaming answer smoothly fights itself on every chunk, so the
   // scroll is instant while text is arriving and smooth otherwise.
@@ -317,7 +339,9 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     // Coach's loads first, and a Consultant that still reads as "0 answers,
     // 0 documents" would make everything it then loads look new — one paid
     // review of a document written weeks ago on every page load.
-    enabled: role === "coach" && peerLoaded, loaded, hasHistory: messages.length > 0,
+    // Off since the Coach became the Assistant (Ana, 2026-12-04): an assistant
+    // answers when asked and does not comment on the consultant by itself.
+    enabled: false, loaded, hasHistory: messages.length > 0,
     peerTurns: peer?.turns ?? 0, peerDocs: peer?.docs ?? 0, userTurns, spokeUnanswered,
     sending, sendRef: chat.sendRef,
   });
@@ -336,7 +360,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
   function docFor(version: number): DeliverableDoc | null {
     const d = docs[version - 1];
-    return d ? buildDoc(d.p.text, d.p.doc || deliverable.title, d.m.created_at, version) : null;
+    return d ? buildDoc(d.p.text, DOCUMENT_NAME, d.m.created_at, version) : null;
   }
   function openVersion(version: number) {
     const doc = docFor(version);
@@ -367,7 +391,8 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
   // because the Methods panel beside it already offers it. Not on the last station: skipping
   // that one means "write the document", which has its own button. Not once
   // a document exists: the interview is over.
-  const canSkip = !!station && stationIdx >= 0 && stationIdx < totalStations - 1 && pct < 100 && docs.length === 0;
+  // Never on the Assistant: it runs no interview, even where an old Coach conversation still carries TOPIC markers.
+  const canSkip = role === "consultant" && !!station && stationIdx >= 0 && stationIdx < totalStations - 1 && pct < 100 && docs.length === 0;
   const skipStation = () => chat.send(skipStationPrompt(stationLabel));
 
   // The document rail, handed to the screen so the Methods panel can draw it.
@@ -376,14 +401,14 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
   const currentDoc = useMemo<DeliverableDoc | null>(() => {
     const d = docs[currentVersion - 1];
     return d ? {
-      title: d.p.doc || deliverable.title, role, agentId: agent.id, agentName: agent.name,
+      title: DOCUMENT_NAME, role, agentId: agent.id, agentName: agent.name,
       agentProjects: totalProjects, projectName: project.name, content: d.p.text,
       createdAt: d.m.created_at, version: currentVersion,
     } : null;
-  }, [docs, currentVersion, deliverable.title, role, agent.id, agent.name, totalProjects, project.name]);
+  }, [docs, currentVersion, role, agent.id, agent.name, totalProjects, project.name]);
   // One object whose identity never changes; what it calls is read at call time.
   const fns = useRef<RailControls>({
-    generate: () => {}, regenerate: () => {}, openVersion: () => {}, restoreVersion: () => {}, skip: () => {}, discuss: () => {}, optimize: () => {},
+    generate: () => {}, regenerate: () => {}, openVersion: () => {}, restoreVersion: () => {}, skip: () => {}, discuss: () => {}, optimize: () => {}, refine: () => {},
   });
   useEffect(() => {
     fns.current = {
@@ -394,6 +419,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
       skip: skipStation,
       discuss: label => chat.send(discussMethodPrompt(label)),
       optimize: () => chat.send(optimizeMethodsPrompt()),
+      refine: (label, draft) => chat.send(refineMethodPrompt(label, draft)),
     };
   });
   const controls = useMemo<RailControls>(() => ({
@@ -404,6 +430,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     skip: () => fns.current.skip(),
     discuss: label => fns.current.discuss(label),
     optimize: () => fns.current.optimize(),
+    refine: (label, draft) => fns.current.refine(label, draft),
   }), []);
 
   useEffect(() => {
@@ -416,15 +443,15 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     const lastLine = (last && previewLine(last.p.text)) || OPENING[role];
     snapCb.current?.({
       name: agent.name, transcript: peerTranscript(turns, agent.name), lastLine, loaded,
-      agentTurns: answers.length, docCount: docs.length, pct, station,
+      agentTurns: answers.length, docCount: docs.length, pct, station, methods: convo.methods, refinedCount: convo.refinedCount,
       rail: {
-        title: deliverable.title, totalStations, stationIdx, stationLabel, currentDoc,
+        title: DOCUMENT_NAME, totalStations, stationIdx, stationLabel, currentDoc,
         version: currentVersion, restored: restoredVersion !== null, versions, canSkip,
       },
       controls, busy: sending,
     });
   }, [entries, loaded, sending, agent.name, role, docs.length, pct, station, deliverable.title, totalStations,
-      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip]);
+      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip, convo.methods, convo.refinedCount]);
 
   const busy = sending || !!leavingId;
 
@@ -475,13 +502,13 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
         {loaded && (
           <div className="msg-agent">
-            <div className="txt">{OPENING[role]}</div>
+            <div className="txt">{tr(OPENING[role])}</div>
           </div>
         )}
 
         {entries.map((entry, i) => (
           <ChatMessage key={entry.m.id} entry={entry}
-            agentName={agent.name} docTitle={deliverable.title}
+            agentName={agent.name} docTitle={DOCUMENT_NAME}
             isNew={i >= chat.historyCount && !chat.streamedIds.has(entry.m.id)}
             isLeaving={entry.m.id === leavingId}
             isLast={i === lastAssistantIdx}
@@ -496,7 +523,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
         {sending && (
           <ChatStreaming streamText={streamText} agentName={agent.name}
-            docTitle={deliverable.title} waitingLong={chat.waitingLong} />
+            docTitle={DOCUMENT_NAME} waitingLong={chat.waitingLong} />
         )}
       </div>
 
@@ -512,12 +539,13 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
       )}
       <ChatComposer role={role} sending={sending} canSend={loaded} projectId={project.id}
         inputRef={inputRef}
-        onSend={chat.send} onStop={chat.stop} onAttentiveChange={setAttentive} />
+        onSend={chat.send} onStop={chat.stop} onAttentiveChange={setAttentive}
+        quote={quote} onClearQuote={() => setQuoteCleared(ask?.id ?? 0)} />
       <div className="visually-hidden" role="status" aria-live="polite">{announce}</div>
       {confirmChange && onChangeAgent && (
         <ConfirmDialog
-          title={`Change your ${role === "coach" ? "coach" : "consultant"}?`}
-          body={`The conversation with ${agent.name} stays saved in this project. You'll pick another ${role === "coach" ? "coach" : "consultant"} next.`}
+          title={`Change your ${role === "coach" ? "assistant" : "consultant"}?`}
+          body={`The conversation with ${agent.name} stays saved in this project. You'll pick another ${role === "coach" ? "assistant" : "consultant"} next.`}
           confirmLabel="Change agent"
           onCancel={() => setConfirmChange(false)}
           onConfirm={() => { setConfirmChange(false); onChangeAgent(); }} />

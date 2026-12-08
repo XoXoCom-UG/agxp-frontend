@@ -26,9 +26,15 @@ test("one type's prompt carries nothing of another's document", () => {
   assert.doesNotMatch(prompt("change"), /Architecture Blueprint/);
 });
 
-test("the Coach ignores the type", () => {
-  assert.match(prompt("architect", "coach"), /Change Plan/);
-  assert.doesNotMatch(prompt("architect", "coach"), /DEIN SCHWERPUNKT/);
+test("the Assistant ignores the type and runs no interview", () => {
+  const p = prompt("architect", "coach");
+  assert.match(p, /der Assistent in AgentiX/);
+  assert.doesNotMatch(p, /DEIN SCHWERPUNKT/);
+  assert.doesNotMatch(p, /Change Plan/);
+  assert.doesNotMatch(p, /Dein Ergebnis-Dokument/);
+  assert.match(p, /Du führst KEIN Interview/);
+  // A quote from "Ask Assistant" is read as what the person selected.
+  assert.match(p, /Zitat, das der Nutzer auf dem Bildschirm/);
 });
 
 test("every role is told which text may give orders and which is only material", () => {
@@ -89,12 +95,16 @@ test("a conditional method is offered only under its sheet trigger", () => {
   assert.match(prompt("startup-cto"), /Hiring-Scorecard \(nur wenn eine Einstellung/);
 });
 
-test("the Consultant-Coach Debate: the Coach argues against, once, and never decides", () => {
-  const coach = prompt("strategy", "coach");
-  assert.match(coach, /STREITGESPRÄCH MIT DEM CONSULTANT/);
-  assert.match(coach, /genau drei Argumente/);
-  assert.match(coach, /Du entscheidest nicht für den Nutzer/);
-  assert.doesNotMatch(prompt("strategy", "consultant"), /STREITGESPRÄCH MIT DEM CONSULTANT/);
+test("no Coach half of the debate any more: the consultant argues both sides", () => {
+  assert.doesNotMatch(prompt("strategy", "coach"), /STREITGESPRÄCH/);
+  assert.match(prompt("strategy", "consultant"), /Streitgespräch Pro und Contra/);
+  assert.doesNotMatch(prompt("strategy", "consultant"), /Streitgespräch mit dem Coach/);
+});
+
+test("the Coach's methods are offered by every consultant but the Change Manager, only when people's work changes", () => {
+  assert.match(prompt("architect"), /ZUSÄTZLICH — Menschen & Veränderung/);
+  assert.match(prompt("general"), /NUR ein, wenn das Projekt verändert, wie Menschen arbeiten/);
+  assert.doesNotMatch(prompt("change"), /ZUSÄTZLICH — Menschen & Veränderung/);
 });
 
 test("the language rule closes every prompt, for every role", () => {
