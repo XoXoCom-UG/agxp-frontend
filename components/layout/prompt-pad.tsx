@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@/lib/agents";
 import { TYPE_CATALOG } from "@/lib/agent-types";
-import { useMascotLevels } from "@/lib/mascot-level";
 import { methodBlurb } from "@/lib/method-labels";
 import { PROMPT_TEMPLATES, templateText, caretFor, nextField, firstEmptyField, cleanPrompt, type PromptTemplate } from "@/lib/prompt-templates";
 import { SUCCESS_EXAMPLES, type SuccessExample } from "@/lib/success-examples";
 import { signalsOf, SIGNALS, type SignalId } from "@/lib/command-signals";
 import { QUICK_QUESTIONS, composeQuick, type QuickAnswers } from "@/lib/quick-start";
-import { requestStartPlan, requestMethodDraft, consultantFor, templateById, StartError } from "@/lib/start-flow";
+import { requestStartPlan, requestMethodDraft, templateById, StartError } from "@/lib/start-flow";
+import { loadEntitlement } from "@/lib/entitlement";
+import { placesToFree } from "@/lib/active-limit";
+import { ArchiveChoiceDialog } from "@/components/layout/archive-choice-dialog";
+import { UpgradeButton } from "@/components/layout/upgrade-button";
 import { draftPct, draftCoverage, DRAFT_FORMAT, type DraftState } from "@/lib/method-draft";
 import type { StartPlan } from "@/lib/start-plan";
 import { describeDbError } from "@/lib/db-error";
@@ -18,7 +21,8 @@ import { AgentMascot } from "@/components/layout/agent-mascot";
 import { IconAlert, IconArrow, IconBack, IconList, IconSearch, IconSpark, IconX } from "@/components/layout/agxp-icons";
 
 /** What the screen needs to put the team into the project. */
-export interface Activation { prompt: string; plan: StartPlan; reuse: Agent | null }
+/** `archive`: the consultants the person chose to archive, with their projects, to make room (empty below the limit). */
+export interface Activation { prompt: string; plan: StartPlan; archive: string[] }
 
 /** What the right-hand side shows besides its own state: a page a Prompt Pad button opened. */
 type Page = "home" | "library" | "glossary";
@@ -58,6 +62,10 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
   /** The quick questions, one at a time, instead of the field. */
   const [quick, setQuick] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The error is the month's projects being used up: it offers the next plan. */
+  const [quota, setQuota] = useState(false);
+  /** At the plan's limit: the window asking which projects to archive. */
+  const [limit, setLimit] = useState<{ need: number; max: number; label: string } | null>(null);
   const [left, setLeft] = useState<"pad" | "consultant">("pad");
   const [page, setPage] = useState<Page>("home");
   /** Below ~1000px only one side is drawn: which one. */
@@ -144,6 +152,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
     const p = given !== undefined ? cleanPrompt(given) : prompt;
     if (!p || p.length > MAX || phase !== "write") return;
     setError(null);
+    setQuota(false);
     setPlan(null);
     setPhase("choosing");
     setPage("home");
@@ -162,19 +171,48 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
     }
   }
 
-  // The app decides: the consultant of this type the user already has (an
-  // archived one comes back), otherwise a new one.
-  const reuse = plan ? consultantFor(plan.kind, agents) : null;
-
-  /** Start: the team goes into the project, the prompt becomes the first message. */
+  /**
+   * Start: every project gets a consultant of its own (meeting 2026-12-04). At
+   * the plan's limit the window asks which project to archive first; below it
+   * the team goes straight into the project and the prompt becomes the first message.
+   */
   async function start() {
     if (!plan || phase !== "chosen") return;
     setError(null);
+    setQuota(false);
     setPhase("starting");
     try {
-      await onActivate({ prompt, plan, reuse });
+      // Fresh: a count from half a minute ago may not include the last project.
+      const { plan: account, projectsLeft } = await loadEntitlement(true);
+      // The month's projects come first: archiving one gives none of them back,
+      // so the window would ask for a choice that cannot help.
+      if (projectsLeft <= 0) {
+        setError(tr("You have used all {n} projects of the {plan} plan this month. More come on the 1st.", { n: String(account.projects), plan: account.label }));
+        setQuota(true);
+        setPhase("chosen");
+        return;
+      }
+      const need = placesToFree(agents, account.maxAgents);
+      if (need > 0) {
+        setLimit({ need, max: account.maxAgents, label: account.label });
+        setPhase("chosen");
+        return;
+      }
+    } catch { /* unknown plan: try, and let the database say no if it must */ }
+    await activate([]);
+  }
+
+  async function activate(archive: string[]) {
+    if (!plan) return;
+    setLimit(null);
+    setError(null);
+    setQuota(false);
+    setPhase("starting");
+    try {
+      await onActivate({ prompt, plan, archive });
       keepPrompt("");
     } catch (e) {
+      setQuota((e as { name?: string })?.name === "QuotaError");
       setError(e instanceof StartError ? tr(e.message) : describeDbError(e, "Starting the consultant"));
       setPhase("chosen");
     }
@@ -275,7 +313,7 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
               {error && phase === "write" && <ErrorLine text={error} />}
             </div>
           ) : plan && (
-            <Generated plan={plan} reuse={reuse} starting={phase === "starting"} onStart={start}
+            <Generated plan={plan} starting={phase === "starting"} onStart={start}
               onMissing={() => setPane("right")} />
           )}
         </section>
@@ -302,19 +340,24 @@ export function StartWorkspace({ agents, onActivate, onDraft }: {
               : page === "glossary" ? <MethodGlossary />
                 : phase === "choosing" ? <Choosing />
                   : plan && (phase === "chosen" || phase === "starting")
-                    ? <Generation prompt={prompt} draft={draft} starting={phase === "starting"} error={error} onStart={start} onEdit={editPrompt} />
+                    ? <Generation prompt={prompt} draft={draft} starting={phase === "starting"} error={error} quota={quota} onStart={start} onEdit={editPrompt} />
                     : <p className="cp-quiet">{tr("Your personal consultant is chosen after your first prompt.")}</p>}
           </div>
         </section>
       </div>
+      {limit && (
+        <ArchiveChoiceDialog agents={agents} need={limit.need} max={limit.max} planLabel={limit.label}
+          onConfirm={ids => void activate(ids)} onCancel={() => setLimit(null)} />
+      )}
     </main>
   );
 }
 
-function ErrorLine({ text }: { text: string }) {
+function ErrorLine({ text, upgrade }: { text: string; upgrade?: boolean }) {
   return (
     <div className="inline-error pp-error" role="alert">
       <IconAlert size={14} /><p className="ie-detail">{text}</p>
+      {upgrade && <UpgradeButton className="btn btn-hero btn-sm pp-upgrade" />}
     </div>
   );
 }
@@ -325,22 +368,20 @@ function ErrorLine({ text }: { text: string }) {
  * choose. Start sits on the right, beside what is still missing; stacked on a
  * narrow screen the card carries it too.
  */
-function Generated({ plan, reuse, starting, onStart, onMissing }: {
-  plan: StartPlan; reuse: Agent | null; starting: boolean; onStart: () => void; onMissing: () => void;
+function Generated({ plan, starting, onStart, onMissing }: {
+  plan: StartPlan; starting: boolean; onStart: () => void; onMissing: () => void;
 }) {
   const tr = useT();
-  const levels = useMascotLevels();
   const tpl = templateById(plan.kind);
-  const lvl = reuse ? (levels[reuse.id] || 1) : 1;
   return (
     <div className="gen-col">
       <div className="gen-card">
-        <p className="gen-lead">{reuse ? tr("Your consultant is back for this project") : tr("Your personal consultant was generated")}</p>
+        <p className="gen-lead">{tr("Your personal consultant was generated")}</p>
         <div className="gen-who">
           <span className="gen-face" aria-hidden="true">
-            <AgentMascot role="consultant" size={48} level={lvl} agentId={reuse?.id} enter />
+            <AgentMascot role="consultant" size={48} level={1} enter />
           </span>
-          <span className="gen-name">{reuse ? reuse.name : tpl.type}</span>
+          <span className="gen-name">{tpl.type}</span>
         </div>
         <p className="gen-sub">{tr("It will support you with these consulting methods:")}</p>
         <ol className="gen-methods">
@@ -365,8 +406,8 @@ function Generated({ plan, reuse, starting, onStart, onMissing }: {
  * the five things the Prompt Pad has always read (lib/command-signals.ts)
  * stand in, so nothing is guessed either way.
  */
-function Generation({ prompt, draft, starting, error, onStart, onEdit }: {
-  prompt: string; draft: DraftState | null; starting: boolean; error: string | null; onStart: () => void; onEdit: () => void;
+function Generation({ prompt, draft, starting, error, quota, onStart, onEdit }: {
+  prompt: string; draft: DraftState | null; starting: boolean; error: string | null; quota: boolean; onStart: () => void; onEdit: () => void;
 }) {
   const tr = useT();
   const found = useMemo(() => signalsOf(prompt), [prompt]);
@@ -418,7 +459,7 @@ function Generation({ prompt, draft, starting, error, onStart, onEdit }: {
         {pct >= 100 ? tr("Everything a consultant asks first is there.")
           : tr("Edit your prompt, or press Start: you see the whole draft beside the chat and refine each method with your consultant.")}
       </p>
-      {error && <ErrorLine text={error} />}
+      {error && <ErrorLine text={error} upgrade={quota} />}
       <div className="cp-gen-actions">
         <button type="button" className="back-link" onClick={onEdit}><IconBack size={13} />{tr("Edit your prompt")}</button>
         <button type="button" className="cs-start" disabled={starting} onClick={onStart} data-tour="start">

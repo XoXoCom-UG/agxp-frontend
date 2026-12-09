@@ -437,8 +437,8 @@ function FreeSlot({ onAdd }: { onAdd: () => void }) {
 }
 
 /**
- * The team on one board (meeting 2026-11-20): at most 1 or 5 consultants per
- * plan, so each agent gets a big card, and the filters stand in a column on the
+ * The team on one board (meeting 2026-11-20): one consultant per active
+ * project since 2026-12-04 — 1, 4 or 15 by plan — so each agent gets a big card, and the filters stand in a column on the
  * left. "All agents" first, then the types that have someone in them, the
  * Assistant, the earlier agents and the archive. Opening a card still grows it
  * out of its place over the board.

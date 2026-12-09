@@ -13,10 +13,13 @@
 .app{ display:flex; flex-direction:column;
   color:var(--foreground);
 }
-.app, .app * { box-sizing:border-box; }
-.app button, .app textarea, .app input, .app select{ font-family:inherit; }
-.app button{ cursor:pointer; }
-.app ol, .app ul{ list-style:none; margin:0; padding:0; }
+/* .sp-panel: the slide-over panel is portalled to <body>, outside .app, and
+   takes the same base rules. */
+.app, .app *, .sp-panel, .sp-panel * { box-sizing:border-box; }
+.app button, .app textarea, .app input, .app select,
+.sp-panel button, .sp-panel textarea, .sp-panel input, .sp-panel select{ font-family:inherit; }
+.app button, .sp-panel button{ cursor:pointer; }
+.app ol, .app ul, .sp-panel ol, .sp-panel ul{ list-style:none; margin:0; padding:0; }
 .view-root{ display:flex; flex-direction:column; flex:1; min-height:0; }
 .view-enter{ --rise:6px; animation:rise 220ms var(--ease-out); }
 
@@ -25,7 +28,8 @@
    used to wipe the ring out. An outline is a separate property, so nothing a
    component does to its shadow can hide where the keyboard is. */
 .app a:focus-visible, .app button:focus-visible, .app input:focus-visible, .app textarea:focus-visible,
-.app select:focus-visible, .app [tabindex]:focus-visible{
+.app select:focus-visible, .app [tabindex]:focus-visible,
+.sp-panel a:focus-visible, .sp-panel button:focus-visible, .sp-panel input:focus-visible, .sp-panel [tabindex]:focus-visible{
   outline:2px solid var(--ring); outline-offset:2px;
 }
 
@@ -440,9 +444,9 @@ html.light .chat-input{ box-shadow:0 12px 28px -14px rgba(var(--shadow-rgb),0.30
 /* ---------- PROGRESS BANNER — Consultant-only "context readiness" strip,
    reuses active-method-badge's look with a progress bar underneath. ---------- */
 
-.app ::-webkit-scrollbar{ width:8px; }
-.app ::-webkit-scrollbar-thumb{ background:var(--border-strong); border-radius:var(--radius-sm); }
-.app ::-webkit-scrollbar-track{ background:transparent; }
+.app ::-webkit-scrollbar, .sp-panel ::-webkit-scrollbar{ width:8px; }
+.app ::-webkit-scrollbar-thumb, .sp-panel ::-webkit-scrollbar-thumb{ background:var(--border-strong); border-radius:var(--radius-sm); }
+.app ::-webkit-scrollbar-track, .sp-panel ::-webkit-scrollbar-track{ background:transparent; }
 
 /* =============================================================================
    BLUE TEMPLATE (approved 2026-09-02) — the New Task screen: a narrow Coach
@@ -10551,3 +10555,169 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
 .gd-wait > span i:last-child{ width:72%; }
 .gd-failed{ display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; padding:var(--sp-4) 0; }
 .gd-failed p{ margin:0; font-size:var(--text-sm); color:var(--secondary-foreground); }
+
+/* =============================================================================
+   SLIDE-OVER PANEL (Ana, 2026-12-04)
+   Project History and the Agent Dashboard open from the right over the
+   workspace instead of on a page of their own. The workspace stays visible,
+   dimmed, at the left edge, so it is plain where closing takes you.
+   ============================================================================= */
+.sp-overlay{
+  position:fixed; inset:0; z-index:var(--z-overlay);
+  background:rgba(8,8,9,0.5); backdrop-filter:blur(2px);
+  animation:fadeIn 200ms var(--ease-out);
+}
+html.light .sp-overlay{ background:rgba(20,20,24,0.28); }
+.sp-panel{
+  position:absolute; top:8px; right:8px; bottom:8px;
+  /* At most half the window (Ana, 2026-12-04); on a window too small for
+     half to hold a list, a little more, and below 700px the whole screen. */
+  width:max(50vw, min(560px, calc(100vw - 16px)));
+  display:flex; flex-direction:column; overflow:hidden;
+  color:var(--foreground);
+  background:
+    radial-gradient(60% 40% at 100% 0%, color-mix(in srgb, var(--primary-soft) 10%, transparent), transparent 70%),
+    var(--background);
+  border:1px solid var(--border); border-radius:var(--radius-lg);
+  box-shadow:-24px 0 60px -20px rgba(0,0,0,0.5);
+  animation:spIn 320ms var(--ease-out);
+}
+html.light .sp-panel{ box-shadow:-24px 0 60px -24px rgba(0,0,0,0.22); }
+@keyframes spIn{ from{ transform:translateX(calc(100% + 16px)); } }
+@keyframes spOut{ to{ transform:translateX(calc(100% + 16px)); } }
+.sp-overlay.is-closing{ animation:fadeOut 200ms var(--ease-out) forwards; pointer-events:none; }
+.sp-overlay.is-closing > .sp-panel{ animation:spOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+.sp-head{
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3);
+  padding:var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-6);
+}
+.sp-head h2{ margin:0; font-size:var(--text-lg); font-weight:600; letter-spacing:-0.2px; color:var(--foreground); }
+.sp-close{
+  width:32px; height:32px; border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center;
+  color:var(--muted-foreground); background:transparent; border:none;
+  transition:color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+@media (hover:hover) and (pointer:fine){ .sp-close:hover{ color:var(--foreground); background:var(--card); } }
+.sp-close:active{ transform:scale(0.96); }
+
+.sp-body{ flex:1; min-height:0; display:flex; flex-direction:column; container:sp / inline-size; }
+/* The panel's header carries the title, so the tools take the row alone. */
+.sp-body .ph-head{ justify-content:flex-end; padding-top:0; }
+.sp-agx{ flex:1; min-height:0; display:flex; flex-direction:column; }
+
+/* Half a window is narrower than the pages were drawn for, so the layouts
+   inside follow the panel's width, not the window's: the same steps as the
+   pages' own media queries, measured on the panel. */
+@container sp (max-width:900px){
+  .sp-body .ph{ display:flex; flex-direction:column; overflow-y:auto; gap:var(--sp-3); padding:var(--sp-2) var(--sp-5) var(--sp-5); }
+  .sp-body .ph-side, .sp-body .ph-main{ flex:none; overflow:visible; }
+  .sp-body .ph-main{ display:contents; }
+  .sp-body .ph-head{ order:-1; }
+  .sp-body .ph-main > :not(.ph-head){ order:1; }
+  .sp-body .ph-overview{ display:none; }
+  .sp-body .ph-filters{ padding:var(--sp-3); }
+  .sp-body .ph-filters .ph-eyebrow{ margin:var(--sp-2) 0 6px; }
+  .sp-body .ph-fl{ flex-direction:row; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  .sp-body .ph-f{ width:auto; height:32px; border-radius:var(--radius-pill); padding:0 12px; font-size:var(--text-xs); }
+  .sp-body .ph-tools{ width:100%; }
+  .sp-body .ph-tools .search-box{ flex:1; width:auto; }
+}
+@container sp (max-width:760px){
+  .sp-body .agx-board-grid{ grid-template-columns:1fr; height:auto; }
+  .sp-body .agx-filters{ flex-direction:row; flex-wrap:wrap; }
+  .sp-body .agx-room{ margin-top:0; border-top:none; padding:0; }
+  .sp-body .agx-stats.is-side{ flex-direction:row; }
+  .sp-body .agx-stats.is-side .agx-stat{ flex:1 1 0; }
+  .sp-agx{ padding:0 var(--sp-5) var(--sp-5); }
+}
+@container sp (max-width:640px){
+  .sp-body .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "facts open"; row-gap:4px; }
+  .sp-body .ph-tools .search-box{ flex:1 1 100%; }
+  .sp-body .ph-sort-wrap{ flex:1 1 auto; }
+}
+
+@media (max-width:700px){
+  .sp-panel{ inset:0; width:auto; border:none; border-radius:0; }
+  .sp-head{ padding:var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4); }
+}
+@media (prefers-reduced-motion:reduce){
+  .sp-overlay, .sp-panel{ animation:fadeIn 120ms linear; }
+  .sp-overlay.is-closing, .sp-overlay.is-closing > .sp-panel{ animation:fadeOut 120ms linear forwards; }
+}
+
+/* The window at the plan's limit (one project = one consultant, 2026-12-04):
+   pick which project goes to the archive. Rows are labels, so the whole row
+   is the hit area; the ticked one is marked by its border, not by colour alone. */
+.arch-modal{ width:480px; }
+.arch-loading{ display:flex; align-items:center; gap:var(--sp-2); font-size:var(--text-xs); color:var(--muted-foreground); padding:var(--sp-3) 0; }
+.arch-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; max-height:min(46vh, 360px); overflow-y:auto; }
+.arch-row{ display:flex; align-items:flex-start; gap:var(--sp-3); padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); cursor:pointer; transition:border-color 140ms ease, background-color 140ms ease; }
+.arch-row:hover{ background:color-mix(in srgb, var(--foreground) 4%, transparent); }
+.arch-row[data-on]{ border-color:var(--border-strong); background:color-mix(in srgb, var(--foreground) 6%, transparent); }
+.arch-row input{ margin-top:3px; accent-color:var(--primary); flex:none; }
+.arch-text{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+.arch-text b{ font-size:var(--text-sm); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.arch-text small{ font-size:var(--text-xs); color:var(--muted-foreground); }
+
+/* =============================================================================
+   PAYING (Stripe, 2026-12-09)
+
+   The price beside each plan's name, the Upgrade button wherever a limit is
+   met, and the note on coming back from Checkout. */
+
+/* The price, read from Stripe: on the right of the plan's name, in the
+   display face so it reads as the plan's number, not as one more line. */
+.ss-plan-price{
+  margin-left:auto; font-family:var(--font-display); font-size:var(--text-sm); font-weight:600;
+  letter-spacing:-0.02em; color:var(--foreground); font-variant-numeric:tabular-nums;
+}
+.ss-plan:not(.on) .ss-plan-price{ color:var(--secondary-foreground); }
+
+/* A billing button that is opening Stripe is busy, not unavailable: it keeps
+   its full colour and shows the wait in the cursor and the spinner. */
+button[aria-busy="true"]:disabled{ opacity:1; cursor:progress; }
+.upgrade-err{ flex-basis:100%; font-size:var(--text-xs); color:var(--secondary-foreground); }
+
+/* Upgrade inside the "all projects of this month are used" line. */
+.pp-error:has(.pp-upgrade){ flex-wrap:wrap; }
+.pp-error .pp-upgrade{ margin-left:auto; }
+
+/* The archive window's way out without archiving. */
+.arch-upgrade{
+  display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2) var(--sp-3);
+  margin-top:var(--sp-4); padding-top:var(--sp-4); border-top:1px solid var(--border);
+  font-size:var(--text-xs); color:var(--secondary-foreground);
+}
+.arch-upgrade > span:first-child{ flex:1 1 220px; }
+
+/* Back from Stripe Checkout. Bottom centre, like a toast: at the top it lay
+   over the account menu, which lives in the .app layer (position:fixed makes
+   that its own stacking context, so no z-index of the menu can lift it over
+   a note outside it). Below dialogs; it rises in. */
+.bill-note{
+  position:fixed; bottom:24px; left:0; right:0; margin-inline:auto; z-index:var(--z-toast);
+  width:min(440px, calc(100vw - 32px));
+  display:flex; align-items:flex-start; gap:var(--sp-3);
+  padding:var(--sp-4); border-radius:var(--radius-md);
+  background:var(--popover); border:1px solid var(--input);
+  box-shadow:0 12px 32px -12px rgba(0,0,0,0.45);
+  --rise:12px;
+  animation:rise 380ms var(--ease-out) backwards;
+}
+.bill-note-mark{
+  flex:none; width:24px; height:24px; border-radius:50%;
+  display:grid; place-items:center;
+  color:var(--primary-foreground); background:var(--primary-grad);
+}
+.bill-note[data-kind="waiting"] .bill-note-mark{ background:none; color:var(--primary-soft); }
+.bill-note-text{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; padding-top:2px; }
+.bill-note-text b{ font-size:var(--text-sm); font-weight:600; }
+.bill-note-text span{ font-size:var(--text-xs); line-height:1.5; color:var(--secondary-foreground); }
+.bill-note-x{
+  flex:none; width:26px; height:26px; margin:-3px -4px 0 0; border:none; border-radius:var(--radius-sm);
+  display:grid; place-items:center; background:none; color:var(--muted-foreground);
+  transition:background-color 140ms ease, color 140ms ease;
+}
+.bill-note-x:hover{ background:var(--tint-3); color:var(--foreground); }
+@media (prefers-reduced-motion:reduce){ .bill-note{ animation:fadeIn 120ms linear; } }

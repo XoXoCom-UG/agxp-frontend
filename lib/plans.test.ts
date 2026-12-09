@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, planFor, storedPlan, periodStart, projectsLabel, agentsLabel, EVERYONE_IS_MAX, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, upgradeTarget, isPaidPlan } from "./plans.ts";
+import { readFileSync } from "node:fs";
+import { PLANS, planFor, storedPlan, periodStart, projectsLabel, agentsLabel, activeLabel, EVERYONE_IS_MAX, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, upgradeTarget, isPaidPlan } from "./plans.ts";
 
 test("an unknown or missing plan falls back to free, never to a better one", () => {
   assert.equal(storedPlan(undefined).id, "free");
@@ -78,16 +79,23 @@ test("agents are limited by type, not by a pool shared across projects", () => {
   // Free: one type of Consultant, one type of Coach, one agent of each.
   assert.equal(PLANS.free.agentTypes, 1);
   assert.equal(PLANS.free.agentsPerType, 1);
-  // Paid: every type, four of each (Patryk, 2026-09-30).
+  // Paid: every type; per type as many as the plan's consultants in all,
+  // since every project has its own (meeting 2026-12-04).
   for (const p of [PLANS.mid, PLANS.max]) {
     assert.equal(p.agentTypes, null);
-    assert.equal(p.agentsPerType, 4);
+    assert.equal(p.agentsPerType, p.maxAgents);
   }
+});
+
+test("activeLabel says how many projects run at once", () => {
+  assert.equal(activeLabel(PLANS.free), "1 active project at a time");
+  assert.equal(activeLabel(PLANS.mid), "Up to 4 active projects at once");
+  assert.equal(activeLabel(PLANS.max), "Up to 15 active projects at once");
 });
 
 test("agentsLabel says it in words", () => {
   assert.equal(agentsLabel(PLANS.free), "1 consultant");
-  assert.equal(agentsLabel(PLANS.mid), "up to 5 consultants");
+  assert.equal(agentsLabel(PLANS.mid), "up to 4 consultants");
 });
 
 test("while everyone is on Max, an invited account is Max whatever its row holds", () => {
@@ -104,10 +112,20 @@ test("free accounts share a pool smaller than the whole budget", () => {
   assert.ok(FREE_POOL_BUDGET_USD > 0 && FREE_POOL_BUDGET_USD < MONTHLY_BUDGET_USD);
 });
 
-test("one agent on free, five on the paid plans (meeting 2026-11-20)", () => {
+test("one project = one consultant: 1 / 4 / 15 at once (meeting 2026-12-04)", () => {
   assert.equal(PLANS.free.maxAgents, 1);
-  assert.equal(PLANS.mid.maxAgents, 5);
-  assert.equal(PLANS.max.maxAgents, 5);
+  assert.equal(PLANS.mid.maxAgents, 4);
+  assert.equal(PLANS.max.maxAgents, 15);
+});
+
+test("the database's copy of the consultant limits matches (migration 0037)", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0037_one_consultant_per_project.sql", import.meta.url), "utf8");
+  for (const p of Object.values(PLANS)) {
+    const row = new RegExp(`max_agents\\s*=\\s*(\\d+),\\s*agents_per_type\\s*=\\s*(\\d+)\\s+where plan = '${p.id}'`).exec(sql);
+    assert.ok(row, `no row for ${p.id}`);
+    assert.equal(Number(row[1]), p.maxAgents, `${p.id} max_agents`);
+    assert.equal(Number(row[2]), p.agentsPerType, `${p.id} agents_per_type`);
+  }
 });
 
 test("one conversation can never cost more than the account's month", () => {

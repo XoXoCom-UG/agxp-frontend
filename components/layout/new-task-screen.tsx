@@ -445,12 +445,12 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
 
   /** The Prompt Pad's Start: the team goes into the project, the pad's text
    *  becomes the first message, and the chat opens. No pick, no Start gate. */
-  async function handleActivate({ prompt, plan, reuse }: Activation) {
-    const { project: p, created, archived, restored } = await activateTeam({ plan, reuse, agents, ensureProject });
-    // One current consultant: the others went to the archive, a returning one came back.
+  async function handleActivate({ prompt, plan, archive }: Activation) {
+    const { project: p, created, archived } = await activateTeam({ plan, archive, agents, ensureProject });
+    // A consultant of its own for this project; the ones the person chose to archive went with their projects.
     const now = new Date().toISOString();
     setAgents(prev => [
-      ...prev.map(a => archived.includes(a.id) ? { ...a, archived_at: now } : a.id === restored ? { ...a, archived_at: null } : a),
+      ...prev.map(a => archived.includes(a.id) ? { ...a, archived_at: now } : a),
       ...created,
     ]);
     handleAssigned(p);

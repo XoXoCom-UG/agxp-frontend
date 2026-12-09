@@ -12,8 +12,9 @@ import { IconX, IconCheck, IconMonitor, IconSun, IconMoon, IconSpark } from "@/c
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { useExit } from "@/lib/use-exit";
 import { useEntitlement } from "@/lib/entitlement";
-import { PLANS, projectsLabel, agentsLabel, upgradeTarget, type Plan } from "@/lib/plans";
-import { startCheckout, openPortal, readBilling } from "@/lib/billing";
+import { PLANS, projectsLabel, activeLabel, upgradeTarget, type Plan } from "@/lib/plans";
+import { startCheckout, openPortal, readBilling, readPrices } from "@/lib/billing";
+import { formatAmount, type PlanPrices } from "@/lib/price-format";
 import { replayTour } from "@/components/layout/tour-host";
 import { PrivacyTab } from "@/components/layout/privacy-tab";
 
@@ -317,6 +318,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 function PlanTab() {
   const { plan, projects, projectsLeft, loading } = useEntitlement();
   const t = useT();
+  const lang = useLang();
+  const [prices, setPrices] = useState<PlanPrices>({});
+  useEffect(() => { readPrices().then(setPrices); }, []);
   const order: Plan[] = [PLANS.free, PLANS.mid, PLANS.max];
   const left = plan.period === "week" ? "{left} of {total} projects left this week" : "{left} of {total} projects left this month";
   const resets = t(plan.period === "week" ? "Resets Monday." : "Resets on the 1st.");
@@ -348,15 +352,15 @@ function PlanTab() {
               <div className="ss-plan-h">
                 <b>{p.label}</b>
                 {p.id === plan.id && <span className="ss-plan-tag">{t("Current")}</span>}
+                <PriceTag plan={p} prices={prices} lang={lang} />
               </div>
               <ul>
                 <li><b>{t(projectsLabel(p))}</b> {t(`projects per ${p.period}`)}</li>
+                <li>{t(activeLabel(p))}</li>
                 <li>{p.stations === null ? t("Full interview") : t("First {n} interview steps", { n: p.stations })}</li>
                 <li>{t(p.peerReading === "full"
-                  ? "Coach reads the consultation"
-                  : "Coach reads it once, as a preview")}</li>
-                <li>{t(p.nudges ? "Coach speaks up on its own" : "Coach answers when asked")}</li>
-                <li>{t(`${agentsLabel(p)[0].toUpperCase() + agentsLabel(p).slice(1)}, all your own`)}</li>
+                  ? "Assistant knows your whole consultation"
+                  : "Assistant reads your consultation once")}</li>
               </ul>
             </div>
           ))}
@@ -365,6 +369,21 @@ function PlanTab() {
       </div>
 
     </>
+  );
+}
+
+/** "€19 / month" beside a plan's name, as Stripe has it. Free shows "€0 /
+ *  month" in the same currency, and only once Stripe's prices are known, so
+ *  the three cards show prices together or not at all. */
+function PriceTag({ plan, prices, lang }: { plan: Plan; prices: PlanPrices; lang: string }) {
+  const t = useT();
+  const paid = prices.mid ?? prices.max;
+  const p = plan.id === "free" ? (paid ? { ...paid, amount: 0 } : undefined) : prices[plan.id];
+  if (!p) return null;
+  return (
+    <span className="ss-plan-price">
+      {t(p.interval === "year" ? "{price} / year" : "{price} / month", { price: formatAmount(p, lang) })}
+    </span>
   );
 }
 
@@ -392,18 +411,18 @@ function BillingActions({ current }: { current: Plan }) {
     <>
       <div className="ss-row-btns">
         {!paying && next && (
-          <button className="btn btn-hero btn-sm" disabled={!!busy} onClick={() => go("up", () => startCheckout(next))}>
-            {t("Upgrade to {plan}", { plan: PLANS[next].label })}
+          <button className="btn btn-hero btn-sm" disabled={!!busy} aria-busy={busy === "up" || undefined} onClick={() => go("up", () => startCheckout(next))}>
+            {busy === "up" ? <Opening /> : t("Upgrade to {plan}", { plan: PLANS[next].label })}
           </button>
         )}
         {!paying && next === "mid" && (
-          <button className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => go("max", () => startCheckout("max"))}>
-            {t("Upgrade to {plan}", { plan: PLANS.max.label })}
+          <button className="btn btn-ghost btn-sm" disabled={!!busy} aria-busy={busy === "max" || undefined} onClick={() => go("max", () => startCheckout("max"))}>
+            {busy === "max" ? <Opening /> : t("Upgrade to {plan}", { plan: PLANS.max.label })}
           </button>
         )}
         {billing?.status && (
-          <button className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => go("portal", openPortal)}>
-            {t("Manage subscription")}
+          <button className="btn btn-ghost btn-sm" disabled={!!busy} aria-busy={busy === "portal" || undefined} onClick={() => go("portal", openPortal)}>
+            {busy === "portal" ? <Opening /> : t("Manage subscription")}
           </button>
         )}
       </div>
@@ -413,8 +432,14 @@ function BillingActions({ current }: { current: Plan }) {
       {billing && !paying && billing.status && billing.status !== "canceled" && (
         <span className="ss-hint">{t("The last payment didn't go through. Update your card under Manage subscription to keep your plan.")}</span>
       )}
-      {error && <span className="ss-hint" role="alert">{error}</span>}
+      {error && <span className="ss-hint" role="alert">{t(error)}</span>}
       <span className="ss-hint">{t("Payments are handled by Stripe. Your plan changes as soon as the payment is confirmed.")}</span>
     </>
   );
+}
+
+/** What a billing button says between the click and Stripe's page. */
+function Opening() {
+  const t = useT();
+  return <><span className="spinner" aria-hidden="true" />{t("Opening Stripe…")}</>;
 }
