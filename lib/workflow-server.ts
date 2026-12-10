@@ -93,6 +93,9 @@ export function runnerSecret(): string | null {
  * for Automation" switched on, Vercel sets VERCEL_AUTOMATION_BYPASS_SECRET
  * and the kick carries it.
  */
+/** Set by /api/jobs/run on its own answers, so a kick knows the runner (not a login page) answered. */
+export const RUNNER_HEADER = "x-agxp-runner";
+
 export async function kickRunner(origin: string): Promise<boolean> {
   const secret = runnerSecret();
   if (!secret && process.env.NODE_ENV === "production") return false;
@@ -101,14 +104,17 @@ export async function kickRunner(origin: string): Promise<boolean> {
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
   if (bypass) headers["x-vercel-protection-bypass"] = bypass;
   try {
+    // redirect "manual": Vercel's protection answers with a redirect to its
+    // login page, which followed would end in a 200 that is not the runner.
     const res = await fetch(`${origin}/api/jobs/run`, {
-      method: "POST", headers, signal: AbortSignal.timeout(1500), cache: "no-store",
+      method: "POST", headers, redirect: "manual", signal: AbortSignal.timeout(1500), cache: "no-store",
     });
     // Answered within 1.5 s: fine only if the runner itself answered (it found nothing to do).
-    if (!res.ok) console.error(`[jobs] the runner refused the kick (${res.status})`);
-    return res.ok;
+    const ours = res.ok && res.headers.get(RUNNER_HEADER) === "1";
+    if (!ours) console.error(`[jobs] the kick did not reach the runner (${res.status})`);
+    return ours;
   } catch (err) {
-    // Timed out on purpose: the runner is working.
+    // Timed out on purpose: the runner is working (a refusal would have come back at once).
     return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
   }
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runJobs } from "@/lib/job-runner";
-import { runnerSecret } from "@/lib/workflow-server";
+import { RUNNER_HEADER, runnerSecret } from "@/lib/workflow-server";
 
 /**
  * The job runner's door (lib/job-runner.ts). Called by:
@@ -28,7 +28,7 @@ function allowed(req: NextRequest): boolean {
 async function run(req: NextRequest) {
   if (!allowed(req)) return NextResponse.json({ error: "Not allowed." }, { status: 401 });
   const result = await runJobs(req.nextUrl.origin);
-  return NextResponse.json(result, { status: result.error ? 503 : 200, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(result, { status: result.error ? 503 : 200, headers: { "Cache-Control": "no-store", [RUNNER_HEADER]: "1" } });
 }
 
 export const GET = run;
