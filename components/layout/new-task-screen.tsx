@@ -445,14 +445,10 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
 
   /** The Prompt Pad's Start: the team goes into the project, the pad's text
    *  becomes the first message, and the chat opens. No pick, no Start gate. */
-  async function handleActivate({ prompt, plan, archive }: Activation) {
-    const { project: p, created, archived } = await activateTeam({ plan, archive, agents, ensureProject });
-    // A consultant of its own for this project; the ones the person chose to archive went with their projects.
-    const now = new Date().toISOString();
-    setAgents(prev => [
-      ...prev.map(a => archived.includes(a.id) ? { ...a, archived_at: now } : a),
-      ...created,
-    ]);
+  async function handleActivate({ prompt, plan }: Activation) {
+    const { project: p, created } = await activateTeam({ plan, agents, ensureProject });
+    // A consultant of its own for this project.
+    setAgents(prev => [...prev, ...created]);
     handleAssigned(p);
     setOpening(prompt);
     setStarted(true);
@@ -685,7 +681,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           /* The start screen (meeting 2026-11-27): the landing on the left —
              one question, one empty field, three buttons and Run — and the
              Cockpit on the right, larger, guiding until the first prompt. */
-          <StartWorkspace agents={agents} onActivate={handleActivate} onDraft={setDraft} />
+          <StartWorkspace onActivate={handleActivate} onDraft={setDraft} />
         ) : !started ? (
           <main id="main-content" tabIndex={-1} className="workspace setup">
             <h1 className="visually-hidden">{project?.name && project.name !== "New Project" ? project.name : tr("New task")}</h1>

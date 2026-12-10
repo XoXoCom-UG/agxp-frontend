@@ -10,7 +10,6 @@ const FILES = [
   "components/layout/settings-sheet.tsx",
   "components/layout/right-tabs.tsx",
   "components/layout/confirm-dialog.tsx",
-  "components/layout/archive-choice-dialog.tsx",
   "components/layout/upgrade-button.tsx",
   "components/layout/billing-return.tsx",
   "components/layout/chat/chat-composer.tsx",

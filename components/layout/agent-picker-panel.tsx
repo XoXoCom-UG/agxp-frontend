@@ -345,29 +345,25 @@ export function AgentPickerPanel({ role, project, agents, ensureProject, onAssig
                 )}
                 <div className="type-tier-grid">
                   {types.map(t => {
-                    // The plan's cap per type (Patryk, 2026-09-30: four).  Past it the
-                    // answer is not a failed insert — it is "delete one first",
-                    // said before the click.
+                    // No cap per type any more: a consultant comes with each
+                    // project, and projects are what a plan counts (2026-12-10).
                     const used = roleAgents.filter(a => a.tagline === t.sub).length;
-                    const full = used >= plan.agentsPerType;
                     const Icon = TYPE_ICON[t.type] ?? IconSpark;
                     return (
-                      <button key={t.type} className={`type-tile${t.tier === "recommended" ? " is-recommended" : ""}${full ? " is-full" : ""}`}
-                        aria-disabled={full || undefined}
-                        onClick={() => { if (!full) { setDraft(t); setState("configure"); } }}>
+                      <button key={t.type} className={`type-tile${t.tier === "recommended" ? " is-recommended" : ""}`}
+                        onClick={() => { setDraft(t); setState("configure"); }}>
                         <span className="tt-icon" aria-hidden="true"><Icon size={20} /></span>
                         <span className="tt-name">{t.type}</span>
                         <span className="tt-desc">{t.description}</span>
                         <span className="chip-row">
                           {t.primary.map(m => <span key={m} className="chip">{methodLabel(m)}</span>)}
                         </span>
-                        <span className="tt-foot">
-                          <IconUsers size={15} />
-                          <span className="tt-count">{full ? tr("Full, archive one first") : tr("{used} of {max} in use", { used, max: plan.agentsPerType })}</span>
-                          <span className="tt-dots" aria-hidden="true">
-                            {Array.from({ length: plan.agentsPerType }, (_, i) => <span key={i} className={i < used ? "on" : ""} />)}
+                        {used > 0 && (
+                          <span className="tt-foot">
+                            <IconUsers size={15} />
+                            <span className="tt-count">{tr(used === 1 ? "1 already on your team" : "{used} already on your team", { used })}</span>
                           </span>
-                        </span>
+                        )}
                       </button>
                     );
                   })}

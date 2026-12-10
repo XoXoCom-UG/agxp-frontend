@@ -425,8 +425,8 @@ function AgentInfo({ agent, usage, motion, onClose, onClosed, onToggleArchive }:
   );
 }
 
-/** A slot nobody is in yet, greyed out ("ausgegraut", Patryk). New agents are
- *  made from the picker, in a task. */
+/** The way to one more consultant, greyed out ("ausgegraut", Patryk): a new
+ *  task, which makes a consultant for its project. */
 function FreeSlot({ onAdd }: { onAdd: () => void }) {
   const tr = useT();
   return (
@@ -437,8 +437,8 @@ function FreeSlot({ onAdd }: { onAdd: () => void }) {
 }
 
 /**
- * The team on one board (meeting 2026-11-20): one consultant per active
- * project since 2026-12-04 — 1, 4 or 15 by plan — so each agent gets a big card, and the filters stand in a column on the
+ * The team on one board (meeting 2026-11-20): one consultant per project
+ * since 2026-12-04, so each agent gets a big card, and the filters stand in a column on the
  * left. "All agents" first, then the types that have someone in them, the
  * Assistant, the earlier agents and the archive. Opening a card still grows it
  * out of its place over the board.
@@ -465,8 +465,6 @@ export function AgentBoard({ agents, usage, plan, overview, onArchive, onRestore
     (usage[b.id]?.docs ?? 0) - (usage[a.id]?.docs ?? 0)
     || projectTotal(b, usage[b.id]) - projectTotal(a, usage[a.id])
     || a.name.localeCompare(b.name));
-  const used = active.filter(a => a.type === "consultant").length;
-  const free = Math.max(0, plan.maxAgents - used);
   const byType = groupByType(consultants, "consultant", plan).columns.filter(c => c.agents.length > 0);
   const filters = [
     { key: "all", label: tr("All agents"), title: undefined as string | undefined, agents: ranked([...consultants, ...assistants, ...earlier]), room: true },
@@ -559,11 +557,6 @@ export function AgentBoard({ agents, usage, plan, overview, onArchive, onRestore
             </button>
           ))}
         </div>
-        {/* How many of the plan's places are taken: the one limit the plan has.
-            Said by the overview when there is one. */}
-        {!overview && <p className="agx-room">
-          {tr(plan.maxAgents === 1 ? "{used} of 1 consultant" : "{used} of {max} consultants", { used, max: plan.maxAgents })}
-        </p>}
       </div>
 
       <div className="agx-cards" ref={cardsRef} role="tabpanel" inert={blocking ? true : undefined}
@@ -575,7 +568,7 @@ export function AgentBoard({ agents, usage, plan, overview, onArchive, onRestore
               onDocs={from => show(a.id, "docs", from)} onToggleArchive={() => toggleArchive(a)} />
           ))}
           {/* One tile, not one per free place: the count is in the column on the left. */}
-          {tab.room && free > 0 && <FreeSlot onAdd={onAdd} />}
+          {tab.room && <FreeSlot onAdd={onAdd} />}
         </div>
       </div>
 

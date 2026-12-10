@@ -36,7 +36,13 @@ export interface Plan {
   /** How often the allowance resets. Every plan is monthly now: free was
    *  weekly until the meeting of 2026-10-16 settled on 3 projects a month. */
   period: "week" | "month";
-  /** Conversation threads per period. */
+  /** New projects per period — the plan's one limit a customer sees (Ana,
+   *  2026-12-10: "maximul de proiecte e pe luna"). Every project gets its own
+   *  consultant, so this is also how many consultants a month brings. It
+   *  counts projects STARTED this month: archiving one gives nothing back, a
+   *  new one comes on the 1st (or, later, with tokens bought on top). The
+   *  database enforces the same number (agxp_plan_limits.projects, 0008,
+   *  set by 0038). */
   projects: number;
   /** Interview stations the agent is allowed to work through. The free tier
    *  stops at 3 of 8 — the user sees the shape of the product and hits a wall
@@ -53,18 +59,6 @@ export interface Plan {
   /** How many agent TYPES per role the user can see and build, counted from
    *  the top of TYPE_CATALOG (lib/agent-types.ts); null is all of them. */
   agentTypes: number | null;
-  /** How many agents of one type the user may keep. Every agent is the user's
-   *  own — built from a type, never shared — so this is the whole limit: free
-   *  is one of one kind per role, the paid plans are four of each kind. */
-  agentsPerType: number;
-  /** How many consultants the user may keep in all, whatever their types —
-   *  which is how many projects can be active at once, because every project
-   *  gets its own consultant (meeting 2026-12-04, Ana, Patryk agreed:
-   *  "Projekt und Agent legen wir zusammen"; Free 1, Mid 4, more for Max).
-   *  At the limit, Start asks which project to archive. The Assistant is not
-   *  counted: it is made for the user, not hired. Archiving one frees its
-   *  place. The database's copy is agxp_plan_limits.max_agents (0037). */
-  maxAgents: number;
   /** The invisible ceiling. What this account may cost us per period, in USD. */
   costCeilingUsd: number;
   /** What ONE conversation (a project, both panels together) may cost, in USD,
@@ -80,16 +74,14 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "free",
     label: "Free",
     period: "month",
-    projects: 3,
+    projects: 1,
     stations: 3,
     // Once. The free user has to SEE the thing they would be paying for, or
     // there is no reason to pay for it — but it stops after the first time.
     peerReading: "demo",
     nudges: false,
     agentTypes: 1,
-    agentsPerType: 1,
-    maxAgents: 1,
-    // Three capped interviews at ~$0.70 each, with room to retry a document.
+    // One capped interview at ~$0.70, with room to retry a document.
     costCeilingUsd: 3,
     // Three stations is about $0.70; room for a retry or two of the document.
     conversationCeilingUsd: 1.5,
@@ -98,15 +90,12 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "mid",
     label: "Mid",
     period: "month",
-    projects: 15,
+    // Free 1, Mid 4, Max 15 a month (meeting 2026-12-04, as Ana settled it on 2026-12-10).
+    projects: 4,
     stations: null,
     peerReading: "full",
     nudges: true,
     agentTypes: null,
-    // Per type as many as in all: with one consultant per project, a second
-    // project of the same kind needs a second consultant of that kind.
-    agentsPerType: 4,
-    maxAgents: 4,
     costCeilingUsd: 25,
     // A full interview is ~$1.26 before caching: room for many document rebuilds.
     conversationCeilingUsd: 5,
@@ -115,15 +104,12 @@ export const PLANS: Record<PlanId, Plan> = {
     id: "max",
     label: "Max",
     period: "month",
-    // Sold as unlimited; the ceiling below is what actually stops a runaway.
-    projects: Number.MAX_SAFE_INTEGER,
+    // "10 oder 15" (Tudor, 2026-12-04); Ana chose 15 on 2026-12-10.
+    projects: 15,
     stations: null,
     peerReading: "full",
     nudges: true,
     agentTypes: null,
-    agentsPerType: 15,
-    // "10 oder 15" (Tudor, 2026-12-04); the exact number is still open.
-    maxAgents: 15,
     costCeilingUsd: 60,
     conversationCeilingUsd: 8,
   },
@@ -210,16 +196,6 @@ export function planFor(id: string | null | undefined): Plan {
   return EVERYONE_IS_MAX && id ? PLANS.max : storedPlan(id);
 }
 
-/** What the plan says about agents, in words: "1 consultant", "up to 4 consultants". */
-export function agentsLabel(p: Plan): string {
-  return p.maxAgents === 1 ? "1 consultant" : `up to ${p.maxAgents} consultants`;
-}
-
-/** The plan card's line for projects at once: every project has its own
- *  consultant, so this is maxAgents in the words a customer reads. */
-export function activeLabel(p: Plan): string {
-  return p.maxAgents === 1 ? "1 active project at a time" : `Up to ${p.maxAgents} active projects at once`;
-}
 
 /** "Unlimited" on the page, a real number in the code. */
 export function projectsLabel(p: Plan): string {

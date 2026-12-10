@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { listAgents, type Agent } from "@/lib/agents";
 import { archiveConsultants, restoreConsultant } from "@/lib/project-archive";
-import { placesToFree } from "@/lib/active-limit";
-import { ArchiveChoiceDialog } from "@/components/layout/archive-choice-dialog";
 import { useT } from "@/lib/language";
 import { useEntitlement } from "@/lib/entitlement";
 import { loadTeamStats, compactNumber, EMPTY_STATS, type TeamStats } from "@/lib/team-stats";
@@ -28,15 +26,13 @@ export function AgentDashboard({ onLeave }: { onLeave?: () => void }) {
   const tr = useT();
   const { token } = useAuth();
   const router = useRouter();
-  const { plan } = useEntitlement();
+  const { plan, projects: startedThisMonth } = useEntitlement();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [stats, setStats] = useState<TeamStats>(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
-  /** Restore at the plan's limit: the agent waiting for a place. */
-  const [waiting, setWaiting] = useState<{ agent: Agent; need: number } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -60,21 +56,14 @@ export function AgentDashboard({ onLeave }: { onLeave?: () => void }) {
   function retry() { setLoading(true); setLoadError(false); setAttempt(n => n + 1); }
   function newTask() { onLeave?.(); router.push("/dashboard"); }
 
-  // The plan's places for consultants — one per active project (meeting
-  // 2026-12-04): how much of the team is hired. The Assistant is not counted,
-  // and archived agents hold no place.
-  const slots = plan.maxAgents;
-  const filled = Math.min(slots, agents.filter(a => !a.archived_at && a.type === "consultant").length);
+  // The plan's one limit: new projects this month (Ana, 2026-12-10). Archiving
+  // gives none back, so this counts what was started, not what is active.
+  const used = Math.min(plan.projects, startedThisMonth);
 
   // Archive or restore, the consultant and its projects together. Undoable
-  // both ways, so no "are you sure?" — except a restore at the plan's limit,
-  // which first asks which project makes room, like Start does.
+  // both ways and free of any limit, so no "are you sure?".
   async function setArchived(target: Agent, archived: boolean) {
     setActionError(null);
-    if (!archived && target.type === "consultant") {
-      const need = placesToFree(agents, plan.maxAgents);
-      if (need > 0) { setWaiting({ agent: target, need }); return; }
-    }
     try {
       if (archived) await archiveConsultants([target.id]);
       const at = archived ? new Date().toISOString() : await restoreConsultant(target.id);
@@ -84,30 +73,9 @@ export function AgentDashboard({ onLeave }: { onLeave?: () => void }) {
     }
   }
 
-  /** The window's answer: the chosen ones go, then the waiting one comes back. */
-  async function makeRoomAndRestore(ids: string[]) {
-    const target = waiting?.agent;
-    setWaiting(null);
-    if (!target) return;
-    setActionError(null);
-    try {
-      await archiveConsultants(ids);
-      const now = new Date().toISOString();
-      setAgents(list => list.map(a => ids.includes(a.id) ? { ...a, archived_at: now } : a));
-      const at = await restoreConsultant(target.id);
-      setAgents(list => list.map(a => a.id === target.id ? { ...a, archived_at: at } : a));
-    } catch (e) {
-      setActionError(describeDbError(e, `Restoring ${target.name}`));
-    }
-  }
 
   return (
     <div className="agx-board">
-      {waiting && (
-        <ArchiveChoiceDialog agents={agents.filter(a => a.id !== waiting.agent.id)} need={waiting.need}
-          max={plan.maxAgents} planLabel={plan.label} restoring={waiting.agent.name}
-          onConfirm={ids => void makeRoomAndRestore(ids)} onCancel={() => setWaiting(null)} />
-      )}
       {actionError && (
         <div className="load-error" role="alert">
           <IconAlert size={14} />
@@ -143,8 +111,9 @@ export function AgentDashboard({ onLeave }: { onLeave?: () => void }) {
                 hint={tr("Estimated from the length of your conversations. The bars are the last 8 days.")}>
                 <Bars values={stats.tokensByDay} />
               </Stat>
-              <Stat label={tr("Consultants")} value={`${filled}/${slots}`}>
-                <Meter value={filled} max={slots} />
+              <Stat label={tr("New projects this month")} value={`${used}/${plan.projects}`}
+                hint={tr("Your plan's projects for this month. Archiving one gives none back; new ones come on the 1st.")}>
+                <Meter value={used} max={plan.projects} />
               </Stat>
             </ul>
           }

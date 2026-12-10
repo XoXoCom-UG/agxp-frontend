@@ -56,20 +56,20 @@ export default function AGBPage() {
           {order.map(id => {
             const p = PLANS[id];
             const period = p.period === "week" ? "pro Woche" : "pro Monat";
-            const projects = p.projects >= Number.MAX_SAFE_INTEGER
-              ? "unbegrenzt viele Projekte"
-              : `${p.projects} Projekte`;
+            const projects = p.projects === 1 ? "1 neues Projekt" : `${p.projects} neue Projekte`;
             const stations = p.stations === null
               ? "das vollständige Interview"
               : `${p.stations} Interviewschritte`;
-            const agents = p.maxAgents === 1 ? "ein eigener Consultant" : `bis zu ${p.maxAgents} eigene Consultants`;
             return (
               <li key={id}>
-                <b>{p.label}</b>: {projects} {period}, {stations}, {agents}.
+                <b>{p.label}</b>: {projects} {period}, jedes mit einem eigenen Consultant, {stations}.
               </li>
             );
           })}
         </ul>
+        <p>Gezählt werden die Projekte, die im laufenden Monat begonnen wurden. Ein
+          archiviertes Projekt zählt weiter zu dem Monat, in dem es begonnen wurde; neue
+          Projekte stehen ab dem 1. des Folgemonats wieder zur Verfügung.</p>
         <p>Zusätzlich besteht je Plan eine technische Obergrenze für die verarbeitete
           Datenmenge, die vor missbräuchlicher oder versehentlich extremer Nutzung schützt.
           Sie ist so bemessen, dass sie bei üblicher Nutzung nicht erreicht wird.</p>

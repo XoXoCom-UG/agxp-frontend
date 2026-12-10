@@ -12,7 +12,7 @@ import { IconX, IconCheck, IconMonitor, IconSun, IconMoon, IconSpark } from "@/c
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import { useExit } from "@/lib/use-exit";
 import { useEntitlement } from "@/lib/entitlement";
-import { PLANS, projectsLabel, activeLabel, upgradeTarget, type Plan } from "@/lib/plans";
+import { PLANS, projectsLabel, upgradeTarget, type Plan } from "@/lib/plans";
 import { startCheckout, openPortal, readBilling, readPrices } from "@/lib/billing";
 import { formatAmount, type PlanPrices } from "@/lib/price-format";
 import { replayTour } from "@/components/layout/tour-host";
@@ -341,7 +341,7 @@ function PlanTab() {
         {plan.projects < 1000 && (
           <div className="ss-plan-bar" role="presentation"><span style={{ width: `${pct}%` }} /></div>
         )}
-        <span className="ss-hint">{resets} {t("A project is one conversation — rebuilding its document as often as you like costs nothing extra.")}</span>
+        <span className="ss-hint">{resets} {t("A project is one conversation — rebuilding its document as often as you like costs nothing extra.")} {t("An archived project still counts for the month it began.")}</span>
       </div>
 
       <div className="ss-field">
@@ -356,7 +356,6 @@ function PlanTab() {
               </div>
               <ul>
                 <li><b>{t(projectsLabel(p))}</b> {t(`projects per ${p.period}`)}</li>
-                <li>{t(activeLabel(p))}</li>
                 <li>{p.stations === null ? t("Full interview") : t("First {n} interview steps", { n: p.stations })}</li>
                 <li>{t(p.peerReading === "full"
                   ? "Assistant knows your whole consultation"

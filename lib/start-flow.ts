@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase";
 import { listAllMethods, createAgent, type Agent } from "@/lib/agents";
-import { archiveConsultants } from "@/lib/project-archive";
 import { assignAgent, type Project } from "@/lib/projects";
 import { TYPE_CATALOG, type TypeTemplate } from "@/lib/agent-types";
 import type { StartPlan } from "@/lib/start-plan";
@@ -96,10 +95,9 @@ async function make(type: "consultant" | "coach", tpl: TypeTemplate, name = tpl.
 /**
  * Puts the team into the project. Every project gets a consultant of its own
  * (meeting 2026-12-04: "Projekt und Agent legen wir zusammen"), so a new one is
- * always made from the plan's type. At the plan's limit the person chose which
- * projects to archive (`archive`, the consultants' ids, from the window Start
- * opens); they go first — the consultant and its projects together — so the
- * new consultant has its place. Nothing is archived that nobody chose.
+ * always made from the plan's type. Nothing is archived: the plan's limit is
+ * new projects a month (lib/plans.ts), checked before Start and by the
+ * database when the project is created.
  *
  * The Assistant is the user's own when there is one, otherwise a new one —
  * and if that cannot be made (a plan limit) the project simply starts without
@@ -107,15 +105,12 @@ async function make(type: "consultant" | "coach", tpl: TypeTemplate, name = tpl.
  */
 export async function activateTeam(input: {
   plan: StartPlan;
-  archive: string[];
   agents: Agent[];
   ensureProject: () => Promise<Project>;
-}): Promise<{ project: Project; created: Agent[]; archived: string[] }> {
-  const { plan, archive, agents, ensureProject } = input;
+}): Promise<{ project: Project; created: Agent[] }> {
+  const { plan, agents, ensureProject } = input;
   const created: Agent[] = [];
   let project = await ensureProject();
-
-  await archiveConsultants(archive);
 
   const consultant = await make("consultant", templateById(plan.kind));
   created.push(consultant);
@@ -133,5 +128,5 @@ export async function activateTeam(input: {
   if (assistant) {
     try { project = await assignAgent(project.id, "coach", assistant.id, "Assistant selected", project); } catch { /* the tab offers the picker */ }
   }
-  return { project, created, archived: archive };
+  return { project, created };
 }
