@@ -156,9 +156,12 @@ export function ChatHead({
               station counter: the mascot and the stream already say whether
               the agent is doing anything, and a second, blue, changing word
               beside the name only added noise (Ana, 2026-09-28). */}
-          <span className="r"><span className={`role-dot ${role}`} />
-            {t(role === "coach" ? "Assistant" : "Consultant")}
-          </span>
+          {/* The role under the name, unless the name already is the role ("Assistant"). */}
+          {agent.name !== t(role === "coach" ? "Assistant" : "Consultant") && (
+            <span className="r"><span className={`role-dot ${role}`} />
+              {t(role === "coach" ? "Assistant" : "Consultant")}
+            </span>
+          )}
         </span>
         <IconChevronDown size={11} />
       </button>

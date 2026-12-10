@@ -559,7 +559,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           // screen. It comes back here once the side is folded away — and
           // when stacked, where the side is a tab, not a neighbour.
           // The Assistant writes no document, so it has no document pill at all.
-          hideRail={role === "coach" || (role === "consultant" && coachMode === "split" && !stacked)}
+          // No document pill in the chat head (Ana, 2026-12-11): the document is the Methods panel.
+          hideRail
           onActivity={() => noteActivity(role)}
           onOpenDoc={setOpenDoc}
           onChangeAgent={() => changeAgent(role)}
@@ -694,7 +695,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
                 className={`ps-tab ${pane === role ? "on" : ""}`} onClick={() => showPane(role)}>
                 <span className={`role-dot ${role}`} aria-hidden="true" />
                 {role === "coach" && rightView === "methods" ? tr("Methods") : tr(ROLE_NAME[role])}
-                {name && !(role === "coach" && rightView === "methods") && <span className="who">{name}</span>}
+                {/* The role alone (Ana, 2026-12-11): "Assistant", not "Assistant · Agile Coach / Scrum Master". */}
+                {role === "consultant" && name && name !== tr(ROLE_NAME[role]) && name !== ROLE_NAME[role] && <span className="who">{name}</span>}
                 {unseen[role] && <><span className="ps-dot" aria-hidden="true" /><span className="visually-hidden">{tr(", new reply")}</span></>}
               </button>
             );
