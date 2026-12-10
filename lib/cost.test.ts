@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costMicroUsd, usd, reserveMicroUsd, estimateInputTokens } from "./cost.ts";
+import { costMicroUsd, usd, reserveMicroUsd, estimateInputTokens, addCall, usageMicroUsd, priceFor } from "./cost.ts";
 
 test("a million tokens of each kind costs the list price", () => {
   assert.equal(costMicroUsd({ input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0 }), usd(2));
@@ -33,4 +33,37 @@ test("attachments raise the estimate, garbage does not lower it", () => {
   assert.ok(estimateInputTokens({ chars: 100, pdfBytes: 2_000_000 }) > estimateInputTokens({ chars: 100 }));
   assert.ok(estimateInputTokens({ chars: 100, images: 2 }) >= 3_200);
   assert.equal(estimateInputTokens({ chars: NaN, pdfBytes: -1, images: Infinity }), 0);
+});
+
+test("each call is priced at the model that served it", () => {
+  // A prompt under 100K tokens, so Haiku's standard rates apply.
+  const m = { input: 100_000, output: 1e6, cacheRead: 0, cacheWrite: 0 };
+  assert.equal(costMicroUsd(m, "claude-haiku-5-5"), usd(0.51));
+  assert.equal(costMicroUsd(m, "claude-sonnet-5-5"), usd(10.2));
+  assert.equal(costMicroUsd({ input: 0, output: 0, cacheRead: 1e6, cacheWrite: 0 }, "claude-sonnet-5-5"), usd(0.1));
+  // A dated id is the same model; an unknown one is priced at Sonnet 5.
+  assert.equal(costMicroUsd(m, "claude-haiku-5-5-20261101"), usd(0.51));
+  assert.equal(costMicroUsd(m, "claude-something-new"), usd(10.2));
+  assert.equal(costMicroUsd(m, undefined), usd(10.2));
+});
+
+test("Haiku 5.5 costs more for a prompt over 100K tokens", () => {
+  assert.equal(priceFor("claude-haiku-5-5", 100_000).input, 0.1);
+  assert.equal(priceFor("claude-haiku-5-5", 100_001).input, 0.5);
+});
+
+test("collected usage keeps each call's own price", () => {
+  const spent = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  addCall(spent, { input: 0, output: 1e6, cacheRead: 0, cacheWrite: 0 }, "claude-haiku-5-5");
+  addCall(spent, { input: 0, output: 1e6, cacheRead: 0, cacheWrite: 0 }, "claude-sonnet-5-5");
+  assert.equal(spent.output, 2e6);
+  assert.equal(usageMicroUsd(spent), usd(10.5));
+  // Usage collected without a model is still priced, at Sonnet 5.
+  assert.equal(usageMicroUsd({ input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0 }), usd(2));
+});
+
+test("usage collected before a priced call keeps its Sonnet price", () => {
+  const spent = { input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0 };
+  addCall(spent, { input: 0, output: 1e6, cacheRead: 0, cacheWrite: 0 }, "claude-haiku-5-5");
+  assert.equal(usageMicroUsd(spent), usd(2.5));
 });

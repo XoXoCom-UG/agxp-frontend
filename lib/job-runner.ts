@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/server-db";
 import { allowanceFor, blocked, beginAiCall, settleAiCall, type SpentTokens } from "@/lib/entitlement-server";
-import { costMicroUsd, estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
+import { estimateInputTokens, reserveMicroUsd, usageMicroUsd } from "@/lib/cost";
 import { contextSystemPrompt, needsClarification, type ProjectContext } from "@/lib/project-context";
 import { filterMethods } from "@/lib/method-filter";
 import { PLANNER_SYSTEM, type CheckedPlan } from "@/lib/consulting-planner";
@@ -158,7 +158,7 @@ async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, 
   }
   const { data: status } = await db.rpc("agxp_finish_job", {
     p_job: job.id, p_worker: worker, p_outcome: result.outcome, p_error: result.error ?? null, p_retry_seconds: result.retryIn ?? 0,
-    p_usage: { ...meter.spent, estimated: meter.estimated, cost: costMicroUsd(meter.spent), durationMs: Date.now() - started },
+    p_usage: { ...meter.spent, estimated: meter.estimated, cost: usageMicroUsd(meter.spent), durationMs: Date.now() - started },
   });
   await afterJob(db, job, result, status as string | null);
   // The next step may be ready now: a runner of its own, so it does not wait for this batch.

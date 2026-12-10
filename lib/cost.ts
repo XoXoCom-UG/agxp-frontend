@@ -7,43 +7,89 @@
  * and the ceiling almost never bit. Money is also the unit the budget was set
  * in (Patryk, 2026-10-16: 3,000–5,000 € a month, and it has to be watertight).
  *
- * Every request is priced at Claude Sonnet 5's rates, including the title
- * route's Haiku calls. Over-counting a cheap call is the safe direction for a
- * cap; under-counting is not.
+ * Every call is priced at the rates of the model that served it (Ana,
+ * 2026-12-11: the job costs showed Haiku calls at Sonnet prices). A call whose
+ * model is unknown is priced at Claude Sonnet 5's rates, the highest of the
+ * models the app uses — over-counting is the safe direction for a cap. The
+ * reservation before a call (reserveMicroUsd) stays at Sonnet's rates: it is
+ * the worst case, replaced by the real cost when the call is settled.
  *
  * Kept in millionths of a dollar so it stays an integer all the way into a
  * bigint column — no float rounding drift across millions of additions.
  */
 
-/** USD per million tokens, Claude Sonnet 5 (checked 2026-10-17). */
-export const PRICE_PER_MTOK = {
-  input: 2.0,
-  output: 10.0,
+/** USD per million tokens. */
+export interface Price {
+  input: number;
+  output: number;
   /** 5-minute cache write: 1.25× input. */
-  cacheWrite: 2.5,
+  cacheWrite: number;
   /** Cache read: 0.1× input. */
-  cacheRead: 0.2,
-} as const;
+  cacheRead: number;
+}
+
+/** Claude Sonnet 5 (checked 2026-10-17): the default for a model not listed. */
+export const PRICE_PER_MTOK: Price = { input: 2.0, output: 10.0, cacheWrite: 2.5, cacheRead: 0.2 };
+
+/** Checked 2026-12-11 against the model table of the Claude API reference. */
+export const MODEL_PRICES: Record<string, Price> = {
+  "claude-sonnet-5": PRICE_PER_MTOK,
+  "claude-sonnet-5-5": { input: 2.0, output: 10.0, cacheWrite: 2.5, cacheRead: 0.1 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
+};
+
+/** Claude Haiku 5.5 costs five times as much for a prompt over 100K tokens. */
+const HAIKU_LONG: Price = { input: 0.5, output: 2.5, cacheWrite: 0.625, cacheRead: 0.05 };
+const HAIKU_LONG_FROM = 100_000;
+
+/** The rates one call is billed at. An unknown or missing model gets Sonnet 5's. */
+export function priceFor(model: string | null | undefined, promptTokens = 0): Price {
+  const id = (model ?? "").replace(/-\d{8}$/, "");
+  if (id === "claude-haiku-5-5" && promptTokens > HAIKU_LONG_FROM) return HAIKU_LONG;
+  return MODEL_PRICES[id] ?? PRICE_PER_MTOK;
+}
 
 export interface UsageTokens {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  /**
+   * What these tokens cost, each call priced at its own model (addCall).
+   * Absent: they are priced at Sonnet 5's rates.
+   */
+  microUsd?: number;
 }
 
 /**
- * Cost in micro-USD. A price per million tokens times a token count is
- * already micro-dollars, so no conversion factor is needed.
+ * Cost in micro-USD of tokens from one model (Sonnet 5 when none is named).
+ * A price per million tokens times a token count is already micro-dollars,
+ * so no conversion factor is needed.
  */
-export function costMicroUsd(t: UsageTokens): number {
+export function costMicroUsd(t: UsageTokens, model?: string | null): number {
   const n = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const p = priceFor(model, n(t.input) + n(t.cacheRead) + n(t.cacheWrite));
   return Math.ceil(
-    n(t.input) * PRICE_PER_MTOK.input +
-    n(t.output) * PRICE_PER_MTOK.output +
-    n(t.cacheWrite) * PRICE_PER_MTOK.cacheWrite +
-    n(t.cacheRead) * PRICE_PER_MTOK.cacheRead,
+    n(t.input) * p.input +
+    n(t.output) * p.output +
+    n(t.cacheWrite) * p.cacheWrite +
+    n(t.cacheRead) * p.cacheRead,
   );
+}
+
+/** What collected usage cost: its calls' own prices when it has them. */
+export function usageMicroUsd(t: UsageTokens): number {
+  return t.microUsd !== undefined && Number.isFinite(t.microUsd) ? Math.max(0, Math.ceil(t.microUsd)) : costMicroUsd(t);
+}
+
+/** Adds one call's tokens to what was collected, priced at the model that served it. */
+export function addCall(spent: UsageTokens, call: UsageTokens, model: string | null | undefined): void {
+  const before = usageMicroUsd(spent);
+  spent.input += call.input;
+  spent.output += call.output;
+  spent.cacheRead += call.cacheRead;
+  spent.cacheWrite += call.cacheWrite;
+  spent.microUsd = before + costMicroUsd(call, model);
 }
 
 export const usd = (dollars: number) => Math.round(dollars * 1_000_000);

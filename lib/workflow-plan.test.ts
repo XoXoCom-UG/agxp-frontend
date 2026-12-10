@@ -6,7 +6,7 @@ import { filterMethods } from "./method-filter.ts";
 import { fallbackPlan, withRegistryParts } from "./consulting-planner.ts";
 import type { CheckedPlan } from "./consulting-planner.ts";
 import {
-  COMPLETE_PCT, byId, executionFor, jobRows, judgeResult, methodRows, methodsToRun, moduleNotes,
+  byId, executionFor, jobRows, judgeResult, methodRows, methodsToRun, moduleNotes,
 } from "./workflow-plan.ts";
 import { METHOD_REGISTRY } from "./method-registry.ts";
 import { workflowDeliverable, workflowDraft, progressCounts, type WorkflowView, type MethodView } from "./workflow-view.ts";
@@ -87,9 +87,11 @@ test("a result is judged before it is saved: nothing, preliminary or completed",
   const noResearch = judgeResult(swot, full, ["competitors"])!;
   assert.equal(noResearch.status, "preliminary");
   assert.match(noResearch.limitations.join(), /without research/);
-  const thin = judgeResult(swot, full.map(s => ({ ...s, pct: COMPLETE_PCT - 5, missing: "Preise" })), [])!;
-  assert.equal(thin.status, "preliminary");
+  // Open points from a short prompt are what is missing, not a reason to call it unfinished.
+  const thin = judgeResult(swot, full.map(s => ({ ...s, pct: 20, missing: "Preise" })), [])!;
+  assert.equal(thin.status, "completed");
   assert.deepEqual(thin.missing, full.map(() => "Preise"));
+  assert.deepEqual(thin.limitations, []);
   if (swot.sections.length > 1) assert.equal(judgeResult(swot, full.slice(0, 1), [])!.status, "preliminary");
 });
 

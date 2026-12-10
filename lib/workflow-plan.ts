@@ -148,15 +148,16 @@ export interface JudgedResult {
   limitations: string[];
 }
 
-/** Below this a section is a structure with gaps, not a result. */
-export const COMPLETE_PCT = 70;
-
 /**
  * Is what the module wrote a result, and which kind? Null when it is not one
- * at all (no section of this method came back): the job tries again. It is
- * "completed" only when every section is there, each filled to COMPLETE_PCT
- * at least, and the research it needs was there; otherwise it is shown,
- * marked "preliminary", with what is missing.
+ * at all (no section of this method came back): the job tries again.
+ *
+ * "preliminary" only for what the person cannot fix by answering: a section
+ * that did not come back, or research the method needs and did not get. A
+ * section filled from a short prompt has open points ("offen"); they are the
+ * method's `missing`, shown with it and asked about in the chat, not a reason
+ * to call it unfinished (Ana, 2026-12-11: every method came out preliminary,
+ * "0 of 10 ready", from a two-line prompt).
  */
 export function judgeResult(m: ConsultingMethod, sections: MethodDraft[] | null, missingResearch: ResearchAgentId[]): JudgedResult | null {
   const own = (sections ?? []).filter(s => m.sections.some(x => x.title === s.label) && s.text.trim());
@@ -165,8 +166,6 @@ export function judgeResult(m: ConsultingMethod, sections: MethodDraft[] | null,
   const absent = m.sections.filter(x => !own.some(s => s.label === x.title)).map(x => x.title);
   if (absent.length) limitations.push(`Not written yet: ${absent.join(", ")}`);
   if (missingResearch.length) limitations.push(`Written without research: ${missingResearch.map(a => RESEARCH_LABELS[a]).join(", ")}`);
-  const thin = own.filter(s => (s.pct ?? 0) < COMPLETE_PCT);
-  if (thin.length) limitations.push(`Needs more information: ${thin.map(s => s.heading || s.label).join(", ")}`);
   const missing = own.map(s => s.missing).filter((x): x is string => !!x);
   return { status: limitations.length ? "preliminary" : "completed", sections: own, missing, limitations };
 }

@@ -6,7 +6,7 @@ import { TYPE_CATALOG } from "@/lib/agent-types";
 import { emptyContext, type ProjectContext } from "@/lib/project-context";
 import type { CheckedPlan } from "@/lib/consulting-planner";
 import { createConsultant, type ConsultantConfig } from "@/lib/dynamic-consultant";
-import { baseConsultantPrompt } from "@/lib/agent-prompt";
+import { baseConsultantPrompt, type DocumentPart } from "@/lib/agent-prompt";
 import { byId, type MethodStatus } from "@/lib/workflow-plan";
 import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-view";
 import type { MethodDraft } from "@/lib/method-draft";
@@ -240,6 +240,28 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
  * project from before the workflow (the typed prompt stays). The caller has
  * already checked, under the person's token, that the project is theirs.
  */
+/**
+ * The project's document as the agents read it: every method with a saved
+ * result, in plan order, its sections' text. Empty for a project without a
+ * workflow. Read with the service role; the chat route only calls it for a
+ * project loadConversation already read under the caller's token.
+ */
+export async function projectDocument(projectId: string): Promise<DocumentPart[]> {
+  const db = serviceClient();
+  if (!db) return [];
+  const { data } = await db.from("agxp_project_methods").select("name, status, sections")
+    .eq("project_id", projectId).order("position");
+  return (data ?? [])
+    .filter(m => Array.isArray(m.sections) && m.sections.length)
+    .map(m => ({
+      name: String(m.name ?? ""),
+      status: String(m.status ?? ""),
+      sections: (m.sections as { heading?: string; label?: string; text?: string }[])
+        .map(s => ({ heading: String(s.heading || s.label || ""), text: String(s.text ?? "") }))
+        .filter(s => s.text.trim()),
+    }));
+}
+
 export async function consultantFor(projectId: string, name: string): Promise<ConsultantConfig | null> {
   const db = serviceClient();
   if (!db) return null;

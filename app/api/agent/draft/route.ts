@@ -3,7 +3,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { callerId } from "@/lib/caller-id";
 import { ipGate } from "@/lib/ip-gate";
 import { allowanceFor, blocked, beginAiCall, settleAiCall, takeRateSlot, type SpentTokens } from "@/lib/entitlement-server";
-import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
+import { costMicroUsd, estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax, cleanKind } from "@/lib/chat-input";
 import { deliverableFor, documentDraftPrompt } from "@/lib/deliverables";
 import { cleanUpstream, methodModulePrompt, moduleRefusal, runnableMethod, upstreamForPrompt } from "@/lib/method-modules";
@@ -126,6 +126,7 @@ export async function POST(req: NextRequest) {
         if (!cancelled) console.error("[agent/draft] stream failed:", err);
       } finally {
         usage.output = Math.max(usage.output, Math.ceil(sent / 3));
+        usage.microUsd = costMicroUsd(usage, MODEL);
         try { controller.close(); } catch { /* already cancelled */ }
         try { await settleAiCall(admitted.lease, usage); }
         catch (err) { console.error("[agent/draft] usage not recorded:", err); }

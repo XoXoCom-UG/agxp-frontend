@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SpentTokens } from "@/lib/entitlement-server";
+import { addCall } from "@/lib/cost";
 import {
   CONTEXT_SCHEMA, contextSystemPrompt, emptyContext, parseContextReply, type ProjectContext,
 } from "@/lib/project-context";
@@ -32,11 +33,14 @@ export const MODULE_MAX_OUTPUT = 5000;
 export const emptySpent = (): SpentTokens => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 
 type Usage = { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-export function addUsage(spent: SpentTokens, u: Usage) {
-  spent.input += u.input_tokens ?? 0;
-  spent.output += u.output_tokens ?? 0;
-  spent.cacheRead += u.cache_read_input_tokens ?? 0;
-  spent.cacheWrite += u.cache_creation_input_tokens ?? 0;
+/** One call's usage, priced at the model that answered (`res.model`; a fallback may be another). */
+export function addUsage(spent: SpentTokens, u: Usage, model: string) {
+  addCall(spent, {
+    input: u.input_tokens ?? 0,
+    output: u.output_tokens ?? 0,
+    cacheRead: u.cache_read_input_tokens ?? 0,
+    cacheWrite: u.cache_creation_input_tokens ?? 0,
+  }, model);
 }
 
 const textOf = (content: { type: string; text?: string }[]) =>
@@ -58,7 +62,7 @@ export async function buildContext(
       messages: [{ role: "user", content: contextContent(input.text) }],
       output_config: { effort: "low", format: { type: "json_schema", schema: CONTEXT_SCHEMA } },
     }, { signal });
-    addUsage(spent, res.usage);
+    addUsage(spent, res.usage, res.model || CONTEXT_MODEL);
     if (res.stop_reason === "refusal") {
       console.error("[context] refused:", res.stop_details?.category);
       return fallback;
@@ -98,7 +102,7 @@ export async function planProject(
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
       }, { signal });
-      addUsage(spent, res.usage);
+      addUsage(spent, res.usage, res.model || PLANNER_MODEL);
       if (res.stop_reason === "refusal") {
         console.error("[planner] refused:", res.stop_details?.category);
         return null;
@@ -131,29 +135,41 @@ export async function runModule(
   spent: SpentTokens,
   signal?: AbortSignal,
 ): Promise<{ text: string; sections: MethodDraft[] | null }> {
+  // Thinking off and low effort: the module fills a given structure, and
+  // thinking used to eat the output budget before the section was written
+  // (the Lexicon came back empty on its first try, 2026-12-11).
   const stream = anthropic.messages.stream({
     model: MODULE_MODEL,
     max_tokens: MODULE_MAX_OUTPUT,
+    thinking: { type: "disabled" },
+    output_config: { effort: "low" },
     system: methodModulePrompt(method),
     messages: [{ role: "user", content }],
   }, { signal });
+  const call: SpentTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let model: string = MODULE_MODEL;
   let text = "";
+  let finished = false;
   try {
     for await (const event of stream) {
       if (event.type === "message_start") {
         const u = event.message.usage;
-        spent.input += u.input_tokens ?? 0;
-        spent.cacheRead += u.cache_read_input_tokens ?? 0;
-        spent.cacheWrite += u.cache_creation_input_tokens ?? 0;
+        model = event.message.model || model;
+        call.input = u.input_tokens ?? 0;
+        call.cacheRead = u.cache_read_input_tokens ?? 0;
+        call.cacheWrite = u.cache_creation_input_tokens ?? 0;
       } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         text += event.delta.text;
       }
     }
+    const final = await stream.finalMessage();
+    call.output = final.usage.output_tokens ?? 0;
+    finished = true;
+    if (final.stop_reason === "max_tokens") console.error(`[module] ${method.id} reached max_tokens`);
   } finally {
-    spent.output += Math.ceil(text.length / 3);
+    // A call cut off still cost what it wrote: estimated from the text.
+    if (!finished) call.output = Math.ceil(text.length / 3);
+    addCall(spent, call, model);
   }
-  const final = await stream.finalMessage();
-  // The streamed estimate above is replaced by the real number once there is one.
-  spent.output += (final.usage.output_tokens ?? 0) - Math.ceil(text.length / 3);
   return { text, sections: parseDocumentDraft(text, method.sections.map(s => s.title)) };
 }

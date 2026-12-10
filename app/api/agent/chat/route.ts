@@ -4,8 +4,8 @@ import { caller } from "@/lib/caller-id";
 import { memoryAllowed } from "@/lib/memory-pref";
 import type { AgentType } from "@/lib/agents";
 import { DELIVERABLES, isDeliverableCommand } from "@/lib/deliverables";
-import { systemPrompt, peerPrompt, dynamicSystemPrompt } from "@/lib/agent-prompt";
-import { consultantFor, enqueueMethodRun, kickRunner } from "@/lib/workflow-server";
+import { systemPrompt, peerPrompt, dynamicSystemPrompt, documentPrompt } from "@/lib/agent-prompt";
+import { consultantFor, enqueueMethodRun, kickRunner, projectDocument } from "@/lib/workflow-server";
 import { runnableRuns } from "@/lib/dynamic-consultant";
 import { parseMarkers } from "@/lib/message-markers";
 import { withAttachments } from "@/lib/message-files";
@@ -166,7 +166,12 @@ export async function POST(req: NextRequest) {
    * say what is done and what is still running. Older projects keep the typed
    * prompt. The project is the caller's: loadConversation read it under their token.
    */
-  const dynamic = body.agentType === "consultant" ? await consultantFor(body.projectId, agentName) : null;
+  const [dynamic, document] = await Promise.all([
+    body.agentType === "consultant" ? consultantFor(body.projectId, agentName) : Promise.resolve(null),
+    // Both agents read the document the person sees beside the chat, so a
+    // question about one of its sentences gets an answer (Ana, 2026-12-11).
+    projectDocument(body.projectId).catch(err => { console.error("[agent/chat] document not read:", err); return []; }),
+  ]);
   const sys = dynamic
     ? dynamicSystemPrompt(dynamic, memory, body.experience)
     : systemPrompt(
@@ -224,9 +229,10 @@ export async function POST(req: NextRequest) {
    * the caller's own token so a forged path reaches nothing.
    */
   const resolved: Anthropic.MessageParam[] = await withAttachments(messages, bearer, userId);
-  // Breakpoint on the history, then the per-turn extras behind it. The peer
-  // text comes first and the language note stays last, the last thing read.
-  const msgs = layoutMessages(resolved, [peerPrompt(body.agentType, peer), languageNote(lang)]);
+  // Breakpoint on the history, then the per-turn extras behind it: the
+  // project's document, the peer text, and the language note last, the last
+  // thing read. The document changes as methods finish, so it is never cached.
+  const msgs = layoutMessages(resolved, [documentPrompt(document), peerPrompt(body.agentType, peer), languageNote(lang)]);
 
   /*
    * The call is admitted here, after the request is fully built and before a

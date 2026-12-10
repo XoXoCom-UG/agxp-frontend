@@ -1,7 +1,7 @@
 import "server-only";
 import { serviceClient } from "@/lib/server-db";
 import { PLANS, DEFAULT_PLAN, INVITE_ONLY, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, CONVERSATION_LIMIT_MESSAGE, planFor, periodStart, type Plan, type LimitHit } from "@/lib/plans";
-import { costMicroUsd, usd, type UsageTokens } from "@/lib/cost";
+import { usageMicroUsd, usd, type UsageTokens } from "@/lib/cost";
 
 /**
  * entitlement-server.ts — what this user is allowed, and what they have spent.
@@ -312,7 +312,7 @@ export async function settleAiCall(lease: AiLease, t: SpentTokens): Promise<void
     p_out: t.output,
     p_cache_read: t.cacheRead,
     p_cache_write: t.cacheWrite,
-    p_cost: costMicroUsd(t),
+    p_cost: usageMicroUsd(t),
   });
   if (error) console.error("[usage] could not record:", error.message);
 }

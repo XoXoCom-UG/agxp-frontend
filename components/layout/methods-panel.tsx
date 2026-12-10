@@ -9,8 +9,8 @@ import { ArtifactActions, versionLine } from "@/components/layout/deliverable-ra
 import { IconMinimise, IconSpark } from "@/components/layout/agxp-icons";
 import { md, handleCodeCopyClick } from "@/lib/markdown";
 import { useT } from "@/lib/language";
-import { WorkflowStatus } from "@/components/layout/workflow-status";
-import type { WorkflowView } from "@/lib/workflow-view";
+import { WorkflowDocument } from "@/components/layout/workflow-status";
+import { progressCounts, type WorkflowView } from "@/lib/workflow-view";
 
 /**
  * The right-hand side of the workspace, when it is not the Assistant: the
@@ -48,8 +48,8 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
   /** The document could not be written: ask for it again. */
   onRetry?: () => void;
   /**
-   * A project started through the workflow (2026-12-11): its methods and their
-   * statuses above the document, which is then their validated results.
+   * A project started through the workflow (2026-12-11): the document is its
+   * methods' validated results, each with quiet buttons beside it.
    */
   workflow?: WorkflowView | null;
   /** Runs one method of the workflow again. */
@@ -74,6 +74,8 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
   const written = sections.filter(x => x.part);
   const rated = written.filter(x => !skipped.has(x.title));
   const coverage = rated.length ? Math.round(rated.reduce((n, x) => n + draftPct(x.part!), 0) / rated.length) : null;
+  // A workflow project says only while it works how far it is; the rest is the document.
+  const wf = workflow && workflow.status === "running" ? progressCounts(workflow) : null;
 
   return (
     <section className={`panel methods-panel${doc ? " is-ready" : ""}`} aria-labelledby="mp-title">
@@ -90,7 +92,7 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
         <div className="mp-head-txt">
           <h2 id="mp-title" className="mp-title">{tr("Consulting Methods")}</h2>
           <p className="mp-sub">
-            {workflow ? "" : writing ? tr("Writing your document…")
+            {workflow ? (wf ? tr("Writing your document… {done} of {total}", { done: String(wf.done + wf.preliminary), total: String(wf.total) }) : "") : writing ? tr("Writing your document…")
               : updating ? tr("Rewriting with what you added…")
                 : coverage !== null ? tr("{n}% complete", { n: coverage }) : ""}
             {doc && rail ? `${coverage !== null ? " · " : ""}${versionLine(rail.version, doc.createdAt, rail.restored, tr)}` : ""}
@@ -113,16 +115,19 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
       </header>
 
       <div className="mp-body">
-        {workflow && <WorkflowStatus workflow={workflow} onRerun={onRerun} />}
         <article className="gd mp-doc" data-tour="document" aria-busy={writing || updating || undefined} onClick={handleCodeCopyClick}>
           {/* Written in the background from the first prompt: until it lands, its shape. */}
-          {!written.length && draft?.status === "failed" && (
+          {!workflow && !written.length && draft?.status === "failed" && (
             <div className="gd-failed" role="alert">
               <p>{tr("Your document could not be written just now.")}</p>
               {onRetry && <button type="button" className="gd-mini is-refine" onClick={onRetry}>{tr("Try again")}</button>}
             </div>
           )}
-          {written.map(({ title, part }) => {
+          {workflow && (
+            <WorkflowDocument workflow={workflow} onRerun={onRerun}
+              onRefine={controls ? (label, part) => controls.refine(label, part) : undefined} refineBusy={busy} />
+          )}
+          {!workflow && written.map(({ title, part }) => {
             const m = part!;
             const heading = m.heading || title;
             if (skipped.has(title)) {
