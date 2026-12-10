@@ -10721,3 +10721,77 @@ button[aria-busy="true"]:disabled{ opacity:1; cursor:progress; }
 }
 .bill-note-x:hover{ background:var(--tint-3); color:var(--foreground); }
 @media (prefers-reduced-motion:reduce){ .bill-note{ animation:fadeIn 120ms linear; } }
+
+/* =============================================================================
+   PROJECT HISTORY, CLEAN (Ana, 2026-12-10: "mai clean, fara filtre care nu au
+   sens"). One column: a search and Active / Archived on one line, then the
+   list, newest first. Each row is its name, the line under it and when it
+   last moved. Written after the older rules above, which it overrides; the
+   side card, sort and facts rules above are no longer drawn.
+   ============================================================================= */
+.ph{
+  display:flex; flex-direction:column; gap:var(--sp-4);
+  width:100%; max-width:920px; margin-inline:auto; overflow-y:auto;
+  padding:var(--sp-2) var(--sp-6) var(--sp-6);
+}
+.ph-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-4); flex-wrap:wrap; padding-top:var(--sp-2); }
+h1.ph-title{
+  margin:0; font-family:var(--font-display); font-size:clamp(24px, 2.2vw, 30px); font-weight:700;
+  letter-spacing:-0.03em; line-height:1.1; color:var(--foreground);
+}
+.ph-tools{ flex:1 1 420px; display:flex; align-items:center; gap:var(--sp-3); flex-wrap:nowrap; justify-content:flex-end; }
+.ph-tools .search-box{ flex:1 1 auto; width:auto; max-width:440px; }
+
+/* Active / Archived: a two-part switch, the count beside each word. */
+.ph-views{
+  flex:none; display:inline-flex; padding:3px; gap:2px; border-radius:var(--radius-pill);
+  background:rgba(255,255,255,0.045);
+}
+.ph-view{
+  display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 14px; border:none;
+  border-radius:var(--radius-pill); background:transparent;
+  font-size:var(--text-xs); font-weight:500; color:var(--secondary-foreground);
+  transition:background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.ph-view:hover{ color:var(--foreground); }
+.ph-view[aria-selected="true"]{ background:var(--tint-3); color:var(--foreground); }
+.ph-view:focus-visible{ outline:none; box-shadow:0 0 0 2px color-mix(in srgb, var(--ring) 45%, transparent); }
+.ph-view-n{ font-size:var(--text-3xs); color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+html.light .ph-views{ background:rgba(0,0,0,0.045); }
+html.light .ph-view[aria-selected="true"]{ background:#FFFFFF; }
+
+.ph-note{ margin:0; padding:0 var(--sp-4); font-size:var(--text-xs); color:var(--muted-foreground); }
+
+.ph .ph-list{ gap:6px; }
+.ph .ph-link{
+  grid-template-columns:minmax(0, 1fr) auto 16px;
+  grid-template-areas:"body when open";
+  column-gap:var(--sp-5); padding:14px var(--sp-4);
+}
+.ph .ph-name{ font-size:15px; }
+.ph-desc{
+  font-size:var(--text-xs); color:var(--muted-foreground); line-height:1.45;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.ph-when{ grid-area:when; font-size:var(--text-xs); color:var(--muted-foreground); white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+/* Narrow (a phone, or the panel at half a window): the search takes the whole
+   line, the switch goes under it, and the time drops under the name. */
+@media (max-width:640px){
+  .ph{ padding:var(--sp-2) var(--sp-4) var(--sp-5); }
+  .ph-tools{ flex-wrap:wrap; justify-content:flex-start; }
+  .ph-tools .search-box{ flex:1 1 100%; max-width:none; }
+  .ph .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "when open"; row-gap:4px; }
+  .ph-when{ justify-self:start; }
+}
+.sp-body .ph{ max-width:none; padding:var(--sp-2) var(--sp-5) var(--sp-5); }
+/* The panel keeps the time on the right down to a narrow panel: the old
+   640px step above is for the four-column row, not this one. */
+.sp-body .ph .ph-link{ grid-template-columns:minmax(0, 1fr) auto 16px; grid-template-areas:"body when open"; row-gap:0; }
+.sp-body .ph-when{ justify-self:end; }
+@container sp (max-width:460px){
+  .sp-body .ph-tools{ flex-wrap:wrap; justify-content:flex-start; }
+  .sp-body .ph-tools .search-box{ flex:1 1 100%; max-width:none; }
+  .sp-body .ph .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "when open"; row-gap:4px; }
+  .sp-body .ph-when{ justify-self:start; }
+}
