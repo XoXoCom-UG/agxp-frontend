@@ -2,7 +2,11 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { callerId } from "@/lib/caller-id";
 import { bearerOf } from "@/lib/server-db";
 import { isProjectId } from "@/lib/conversation-server";
-import { hasStaleJobs, kickRunner, readWorkflow } from "@/lib/workflow-server";
+import { hasStaleJobs, readWorkflow } from "@/lib/workflow-server";
+import { startRunner } from "@/lib/job-runner";
+
+/** A protected preview runs the queue inside this request (startRunner). */
+export const maxDuration = 300;
 
 /**
  * The workflow of one project as its owner may see it: the plan's focus, every
@@ -23,7 +27,7 @@ export async function GET(req: NextRequest) {
   const view = await readWorkflow(bearerOf(req), projectId);
   if (!view) return NextResponse.json({ workflow: null }, { headers: { "Cache-Control": "no-store" } });
   if (view.status === "planning" || view.status === "running") {
-    after(async () => { if (await hasStaleJobs(projectId)) await kickRunner(req.nextUrl.origin); });
+    after(async () => { if (await hasStaleJobs(projectId)) await startRunner(req.nextUrl.origin); });
   }
   return NextResponse.json({ workflow: view }, { headers: { "Cache-Control": "no-store" } });
 }

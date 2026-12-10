@@ -85,18 +85,32 @@ export function runnerSecret(): string | null {
  * the request's abort signal, so it keeps working after this side hangs up.
  * Losing a kick costs only latency: the workspace's status reads kick again
  * when a job has waited too long, and every finished job kicks the next.
+ *
+ * Returns false when the kick was refused or could not be sent — on a Vercel
+ * preview behind Deployment Protection the app's own request gets a 401 from
+ * Vercel before it reaches the route. startRunner() (lib/job-runner.ts) then
+ * runs the queue in the caller's own request instead. With "Protection Bypass
+ * for Automation" switched on, Vercel sets VERCEL_AUTOMATION_BYPASS_SECRET
+ * and the kick carries it.
  */
-export async function kickRunner(origin: string): Promise<void> {
+export async function kickRunner(origin: string): Promise<boolean> {
   const secret = runnerSecret();
-  if (!secret && process.env.NODE_ENV === "production") return;
+  if (!secret && process.env.NODE_ENV === "production") return false;
+  const headers: Record<string, string> = {};
+  if (secret) headers.Authorization = `Bearer ${secret}`;
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
   try {
-    await fetch(`${origin}/api/jobs/run`, {
-      method: "POST",
-      headers: secret ? { Authorization: `Bearer ${secret}` } : {},
-      signal: AbortSignal.timeout(1500),
-      cache: "no-store",
+    const res = await fetch(`${origin}/api/jobs/run`, {
+      method: "POST", headers, signal: AbortSignal.timeout(1500), cache: "no-store",
     });
-  } catch { /* timed out on purpose, or the runner is unreachable: the next kick picks it up */ }
+    // Answered within 1.5 s: fine only if the runner itself answered (it found nothing to do).
+    if (!res.ok) console.error(`[jobs] the runner refused the kick (${res.status})`);
+    return res.ok;
+  } catch (err) {
+    // Timed out on purpose: the runner is working.
+    return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+  }
 }
 
 /** A job that should be running and is not: queued for a while, or a lease that ran out. */

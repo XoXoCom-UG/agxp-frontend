@@ -75,6 +75,16 @@ class Refused extends Error {}
 interface Meter { spent: SpentTokens; estimated: number }
 
 /**
+ * Gets the queue running for a request that just changed it: a runner of its
+ * own when the kick goes through, otherwise (a protected preview) the runner
+ * right here, inside this request — the caller runs it in after() and has
+ * maxDuration 300.
+ */
+export async function startRunner(origin: string): Promise<void> {
+  if (!(await kickRunner(origin))) await runJobs(origin);
+}
+
+/**
  * How long a runner keeps taking work: a job it starts may run JOB_TIMEOUT_MS
  * (270 s), and the function lives 300 s, so it claims only in its first 25 s.
  */

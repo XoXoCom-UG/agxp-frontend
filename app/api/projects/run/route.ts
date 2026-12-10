@@ -5,7 +5,11 @@ import { allowanceFor, blocked, takeRateSlot } from "@/lib/entitlement-server";
 import { bearerOf } from "@/lib/server-db";
 import { isProjectId } from "@/lib/conversation-server";
 import { runnableMethod } from "@/lib/method-modules";
-import { enqueueMethodRun, kickRunner, readWorkflow } from "@/lib/workflow-server";
+import { enqueueMethodRun, readWorkflow } from "@/lib/workflow-server";
+import { startRunner } from "@/lib/job-runner";
+
+/** A protected preview runs the queue inside this request (startRunner). */
+export const maxDuration = 300;
 
 /**
  * Runs one method module of a project again (the panel's Try again on a
@@ -34,6 +38,6 @@ export async function POST(req: NextRequest) {
 
   const queued = await enqueueMethodRun({ projectId, owner: userId, methodId: method.id, key, source: "conversation", reason: "Requested again." });
   if (!queued) return NextResponse.json({ error: "The method could not be started. Try again.", code: "server" }, { status: 500 });
-  after(() => kickRunner(req.nextUrl.origin));
+  after(() => startRunner(req.nextUrl.origin));
   return NextResponse.json({ queued: true });
 }

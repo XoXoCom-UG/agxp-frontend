@@ -4,7 +4,11 @@ import { ipGate } from "@/lib/ip-gate";
 import { allowanceFor, blocked, takeRateSlot } from "@/lib/entitlement-server";
 import { stripMarkerSyntax } from "@/lib/chat-input";
 import { MAX_INPUT_CHARS, contextInput, type QuestionnaireAnswers } from "@/lib/project-context";
-import { kickRunner, startProject, StartRefused } from "@/lib/workflow-server";
+import { startProject, StartRefused } from "@/lib/workflow-server";
+import { startRunner } from "@/lib/job-runner";
+
+/** A protected preview runs the queue inside this request (startRunner). */
+export const maxDuration = 300;
 
 /**
  * Start (Ana, 2026-12-11: "Refactor the Start workflow"). This request does
@@ -75,7 +79,7 @@ export async function POST(req: NextRequest) {
   try {
     const { projectId, created } = await startProject(userId, key, input);
     // The planning job is in the database already; this starts the runner for it now.
-    after(() => kickRunner(req.nextUrl.origin));
+    after(() => startRunner(req.nextUrl.origin));
     return NextResponse.json({ projectId, created }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof StartRefused) {
