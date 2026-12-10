@@ -15,6 +15,30 @@
 export type Lang = "en" | "de";
 
 export const DE: Record<string, string> = {
+  // The project workflow (2026-12-11)
+  "Starting…": "Wird gestartet…",
+  "Starting your project…": "Dein Projekt wird gestartet…",
+  "Starting the project": "Das Projekt starten",
+  "Your consultant chooses the right methods for your project after your first prompt.": "Nach deinem ersten Prompt wählt dein Consultant die passenden Methoden für dein Projekt.",
+  "Queued": "In der Warteschlange",
+  "Waiting": "Wartet",
+  "Researching": "Recherchiert",
+  "Writing": "Wird geschrieben",
+  "Preliminary": "Vorläufig",
+  "Failed": "Fehlgeschlagen",
+  "Essential": "Zentral",
+  "Write again": "Neu schreiben",
+  "Try again later.": "Versuch es später noch einmal.",
+  "Choosing the methods for your project…": "Die Methoden für dein Projekt werden ausgewählt…",
+  "You can already write to your consultant. Nothing here waits for your answers.": "Du kannst deinem Consultant schon schreiben. Hier wartet nichts auf deine Antworten.",
+  "The plan for your project could not be made.": "Der Plan für dein Projekt konnte nicht erstellt werden.",
+  "{done} of {total} methods ready": "{done} von {total} Methoden fertig",
+  "{n} preliminary": "{n} vorläufig",
+  "{n} failed": "{n} fehlgeschlagen",
+  "Your consultant would like to know (optional):": "Dein Consultant würde gern wissen (freiwillig):",
+  "The project could not be started. Try again.": "Das Projekt konnte nicht gestartet werden. Versuch es noch einmal.",
+  "The project could not be opened. Try again.": "Das Projekt konnte nicht geöffnet werden. Versuch es noch einmal.",
+  "The method could not be started again.": "Die Methode konnte nicht neu gestartet werden.",
   // The bar
   "Skip to content": "Zum Inhalt springen",
   "AgentiX Projects, home": "AgentiX Projects, Startseite",
@@ -566,6 +590,7 @@ export const DE: Record<string, string> = {
   "In progress": "In Arbeit",
   "Not started": "Nicht begonnen",
   "In Progress": "In Arbeit",
+  "Planning": "In Planung",
   "Not Started": "Nicht begonnen",
   "Completed": "Abgeschlossen",
   "Archived": "Archiviert",

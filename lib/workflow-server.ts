@@ -1,0 +1,238 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { serviceClient, userClient } from "@/lib/server-db";
+import { TYPE_CATALOG } from "@/lib/agent-types";
+import { emptyContext, type ProjectContext } from "@/lib/project-context";
+import type { CheckedPlan } from "@/lib/consulting-planner";
+import { createConsultant, type ConsultantConfig } from "@/lib/dynamic-consultant";
+import { baseConsultantPrompt } from "@/lib/agent-prompt";
+import { byId, type MethodStatus } from "@/lib/workflow-plan";
+import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-view";
+import type { MethodDraft } from "@/lib/method-draft";
+import type { ResearchAgentId } from "@/lib/method-sources";
+
+/**
+ * The durable side of Start (Ana, 2026-12-11): everything here writes with the
+ * service role, after the route has verified who the caller is, or reads with
+ * the caller's own token so RLS decides what they see.
+ *
+ * Start is one database transaction (agxp_start_project, migration 0040):
+ * the input, the project, its consultant and assistant, the workflow row and
+ * the first job — or nothing. The same idempotency key returns the same
+ * project, so a double click, a retried request or a refreshed tab never makes
+ * a second project or counts one more against the month.
+ */
+
+/** lib/projects.ts PLACEHOLDER_PROJECT_NAME — not imported: that module is the browser's. */
+const PLACEHOLDER_PROJECT_NAME = "New Project";
+
+export interface StartInput {
+  text: string;
+  source: ProjectContext["source"];
+  statedStage?: ProjectContext["projectStage"];
+}
+
+export class StartRefused extends Error {
+  constructor(message: string, readonly code: "quota" | "invite" | "not_configured" | "server") { super(message); }
+}
+
+/** Steps 1-4: persist the input, create the project, set it planning, queue the plan. */
+export async function startProject(owner: string, key: string, input: StartInput): Promise<{ projectId: string; created: boolean }> {
+  const db = serviceClient();
+  if (!db) throw new StartRefused("The server is not configured to start projects yet.", "not_configured");
+  const general = TYPE_CATALOG.consultant.find(t => t.id === "general") ?? TYPE_CATALOG.consultant[0];
+  const coach = TYPE_CATALOG.coach[0];
+  const { data, error } = await db.rpc("agxp_start_project", {
+    p_owner: owner,
+    p_key: key,
+    p_input: input,
+    p_name: PLACEHOLDER_PROJECT_NAME,
+    p_consultant: "Consultant",
+    p_tagline: general.sub,
+    p_coach_name: "Assistant",
+    p_coach_tagline: coach.sub,
+    p_coach_methods: [...coach.primary, ...coach.secondary],
+  });
+  if (error) {
+    // The month's projects are used up: the 0008 trigger's own words.
+    if (/projects your plan allows/i.test(error.message)) throw new StartRefused(error.message, "quota");
+    if (/closed beta/i.test(error.message)) throw new StartRefused(error.message, "invite");
+    console.error("[start] could not start:", error.code, error.message);
+    throw new StartRefused("The project could not be started. Try again.", "server");
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as { project_id: string; created: boolean } | null;
+  if (!row?.project_id) throw new StartRefused("The project could not be started. Try again.", "server");
+  return { projectId: row.project_id, created: row.created };
+}
+
+/* ---------------------------------- runner --------------------------------- */
+
+/** Who may call the job runner: the cron (Vercel or pg_cron) and the app's own kicks. */
+export function runnerSecret(): string | null {
+  return process.env.CRON_SECRET?.trim() || null;
+}
+
+/**
+ * Starts a job runner invocation now, without waiting for it: a request to
+ * /api/jobs/run that is let go after it was sent. The runner does not read
+ * the request's abort signal, so it keeps working after this side hangs up.
+ * Losing a kick costs only latency: the cron runs the queue every minute and
+ * the workspace's status reads kick again when a job has waited too long.
+ */
+export async function kickRunner(origin: string): Promise<void> {
+  const secret = runnerSecret();
+  if (!secret && process.env.NODE_ENV === "production") return;
+  try {
+    await fetch(`${origin}/api/jobs/run`, {
+      method: "POST",
+      headers: secret ? { Authorization: `Bearer ${secret}` } : {},
+      signal: AbortSignal.timeout(1500),
+      cache: "no-store",
+    });
+  } catch { /* timed out on purpose, or the runner is unreachable: the cron picks it up */ }
+}
+
+/** A job that should be running and is not: queued for a while, or a lease that ran out. */
+export async function hasStaleJobs(projectId: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const now = new Date();
+  const waited = new Date(now.getTime() - 20_000).toISOString();
+  const { data } = await db.from("agxp_jobs").select("id")
+    .eq("project_id", projectId)
+    .or(`and(status.eq.queued,run_after.lt.${waited}),and(status.eq.running,locked_until.lt.${now.toISOString()})`)
+    .limit(1);
+  return !!data?.length;
+}
+
+/* ------------------------------ a method rerun ----------------------------- */
+
+const IN_FLIGHT_METHOD: MethodStatus[] = ["generating"];
+
+/**
+ * Runs one method module again, or for the first time when the plan did not
+ * pick it (the consultant's [[RUN:]], the panel's Try again). Idempotent by
+ * `key`: the same message or click queues it once. It waits for nothing:
+ * there is no web research yet (on hold, 2026-12-11), so a method that would
+ * need it is written without it, as "preliminary".
+ */
+export async function enqueueMethodRun(input: {
+  projectId: string;
+  owner: string;
+  methodId: string;
+  key: string;
+  source: "input" | "conversation";
+  reason: string;
+}): Promise<boolean> {
+  const db = serviceClient();
+  const m = byId(input.methodId);
+  if (!db || !m || !m.enabled) return false;
+  const { data: wf } = await db.from("agxp_project_workflows").select("project_id, owner_id")
+    .eq("project_id", input.projectId).maybeSingle();
+  if (!wf || wf.owner_id !== input.owner) return false;
+
+  const agents = m.researchDependencies;
+  const waitFor: string[] = [];
+
+  const { data: existing } = await db.from("agxp_project_methods").select("status, position")
+    .eq("project_id", input.projectId).eq("method_id", m.id).maybeSingle();
+  if (!existing) {
+    const { count } = await db.from("agxp_project_methods").select("id", { count: "exact", head: true }).eq("project_id", input.projectId);
+    await db.from("agxp_project_methods").upsert({
+      project_id: input.projectId, owner_id: input.owner, method_id: m.id, name: m.name, position: count ?? 0,
+      priority: "supporting", reason: input.reason, research_agents: agents, depends_on: waitFor,
+      status: waitFor.length ? "waiting_for_dependencies" : "queued",
+    }, { onConflict: "project_id,method_id", ignoreDuplicates: true });
+  }
+  const { error } = await db.from("agxp_jobs").upsert({
+    project_id: input.projectId, owner_id: input.owner, key: `method:${m.id}@${input.key}`, kind: "method",
+    payload: { methodId: m.id, source: input.source }, depends_on: waitFor, priority: 2,
+  }, { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) {
+    console.error("[workflow] could not queue a method:", error.message);
+    return false;
+  }
+  if (existing && !IN_FLIGHT_METHOD.includes(existing.status as MethodStatus)) {
+    await db.from("agxp_project_methods").update({ status: waitFor.length ? "waiting_for_dependencies" : "queued", error: null, updated_at: new Date().toISOString() })
+      .eq("project_id", input.projectId).eq("method_id", m.id);
+  }
+  await db.rpc("agxp_refresh_workflow", { p_project: input.projectId });
+  return true;
+}
+
+/* ------------------------------ the status read ---------------------------- */
+
+const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** The workflow as the person may see it, read under their own token. Null: none, or not theirs. */
+export async function readWorkflow(token: string, projectId: string): Promise<WorkflowView | null> {
+  const db = userClient(token);
+  if (!db) return null;
+  return readWorkflowWith(db, projectId);
+}
+
+export async function readWorkflowWith(db: SupabaseClient, projectId: string): Promise<WorkflowView | null> {
+  const [wf, methods] = await Promise.all([
+    db.from("agxp_project_workflows").select("project_id, status, plan_version, error, plan, missing_information").eq("project_id", projectId).maybeSingle(),
+    db.from("agxp_project_methods").select("method_id, name, priority, reason, supported_decision, status, sections, missing, limitations, error, research_agents, result_version").eq("project_id", projectId).order("position"),
+  ]);
+  if (wf.error || !wf.data) return null;
+  const plan = (wf.data.plan ?? null) as { consultingFocus?: unknown } | null;
+  const missing = Array.isArray(wf.data.missing_information) ? wf.data.missing_information : [];
+  return {
+    projectId,
+    status: wf.data.status as WorkflowStatus,
+    planVersion: wf.data.plan_version ?? 0,
+    error: wf.data.error ?? null,
+    consultingFocus: asList(plan?.consultingFocus),
+    missingInformation: missing.filter((x: unknown): x is { field: string; question: string; affectedMethods: string[] } =>
+      !!x && typeof x === "object" && typeof (x as { question?: unknown }).question === "string"),
+    methods: (methods.data ?? []).map((r): MethodView => ({
+      methodId: r.method_id,
+      name: r.name,
+      priority: r.priority,
+      reason: r.reason ?? "",
+      supportedDecision: r.supported_decision ?? "",
+      status: r.status,
+      sections: (Array.isArray(r.sections) ? r.sections : []) as MethodDraft[],
+      missing: asList(r.missing),
+      limitations: asList(r.limitations),
+      error: r.error ?? null,
+      researchAgents: asList(r.research_agents) as ResearchAgentId[],
+      sectionTitles: byId(r.method_id)?.sections.map(s => s.title) ?? [],
+      resultVersion: r.result_version ?? 0,
+    })),
+  };
+}
+
+/* --------------------------- the chat's consultant ------------------------- */
+
+/**
+ * The dynamic consultant of a project with a workflow, for the chat route:
+ * base prompt, context, plan and every method's real status. Null for a
+ * project from before the workflow (the typed prompt stays). The caller has
+ * already checked, under the person's token, that the project is theirs.
+ */
+export async function consultantFor(projectId: string, name: string): Promise<ConsultantConfig | null> {
+  const db = serviceClient();
+  if (!db) return null;
+  const { data: wf } = await db.from("agxp_project_workflows").select("status, input, context, plan").eq("project_id", projectId).maybeSingle();
+  if (!wf) return null;
+  const { data: methods } = await db.from("agxp_project_methods").select("method_id, status, limitations, sections")
+    .eq("project_id", projectId).order("position");
+  const plan = (wf.plan ?? null) as CheckedPlan | null;
+  const input = wf.input as StartInput;
+  return createConsultant({
+    basePrompt: baseConsultantPrompt(name),
+    projectContext: (wf.context as ProjectContext | null) ?? emptyContext(input),
+    consultingFocus: plan?.consultingFocus ?? [],
+    availableMethods: plan?.selectedMethods ?? [],
+    projectId,
+    workflowStatus: wf.status,
+    methodResults: (methods ?? []).map(m => ({
+      methodId: m.method_id,
+      status: m.status,
+      summary: Array.isArray(m.limitations) && m.limitations.length ? String(m.limitations[0]) : undefined,
+    })),
+  });
+}

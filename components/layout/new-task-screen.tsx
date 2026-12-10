@@ -16,10 +16,12 @@ import { AgentPickerPanel } from "@/components/layout/agent-picker-panel";
 import { ProjectChatPanel, type AskRequest } from "@/components/layout/project-chat-panel";
 import { SelectionAsk } from "@/components/layout/selection-ask";
 import { StartWorkspace, type Activation } from "@/components/layout/prompt-pad";
-import { activateTeam } from "@/lib/start-flow";
 import { draftDue, draftSource, DRAFT_FORMAT, type DraftState, type DraftTry } from "@/lib/method-draft";
 import { requestMethodDraft } from "@/lib/start-flow";
 import { saveDraft, loadDraft } from "@/lib/method-draft-store";
+import { useWorkflow } from "@/lib/use-workflow";
+import { workflowDeliverable, workflowDraft } from "@/lib/workflow-view";
+import { rerunMethod } from "@/lib/workflow-client";
 import { MethodsPanel } from "@/components/layout/methods-panel";
 import { RightTabs, type RightView } from "@/components/layout/right-tabs";
 import { ChatTour } from "@/components/layout/chat-tour";
@@ -53,6 +55,8 @@ const SEAT_LINE: Record<AgentType, string> = {
 };
 /** The same breakpoint the stylesheet stacks the panels at. */
 const STACKED_QUERY = "(max-width:1000px)";
+/** How long the first message waits for the project's plan before it goes anyway. */
+const OPENING_WAIT_MS = 45_000;
 
 /**
  * The start screen: a narrow Coach panel beside a wide Consultant panel.
@@ -112,6 +116,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   const [started, setStarted] = useState(false);
   /** The Prompt Pad's text, until the Consultant has sent it as the first message. */
   const [opening, setOpening] = useState<string | null>(null);
+  /** The same text while the project's methods are still being chosen: sent once the plan exists. */
+  const [pendingOpening, setPendingOpening] = useState<{ text: string; at: number } | null>(null);
   // The first method draft: written in the background from the pad's text, shown
   // in the Cockpit, and kept in this browser for the project it started.
   const [draft, setDraft] = useState<DraftState | null>(null);
@@ -362,6 +368,28 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
    * so the document grows with them. The one on screen stays until the new one
    * lands; a failure keeps it and tries again only after the next answer.
    */
+  /*
+   * The project's workflow (2026-12-11): plan and methods run as
+   * jobs on the server; this follows them live (Supabase Realtime). A project
+   * from before has none (null) and keeps the document written here, below.
+   */
+  const workflow = useWorkflow(project?.id);
+
+  /*
+   * The pad's text goes to the consultant once its plan exists, so the first
+   * answer already knows the chosen methods — but never later than
+   * OPENING_WAIT_MS: the chat does not wait for the analysis.
+   */
+  useEffect(() => {
+    if (!pendingOpening) return;
+    const ready = workflow === null || (workflow !== undefined && workflow.status !== "planning");
+    const wait = Math.max(0, OPENING_WAIT_MS - (Date.now() - pendingOpening.at));
+    const send = () => { setOpening(pendingOpening.text); setPendingOpening(null); };
+    if (ready) { send(); return; }
+    const t = window.setTimeout(send, wait);
+    return () => window.clearTimeout(t);
+  }, [pendingOpening, workflow]);
+
   const draftTry = useRef<DraftTry | null>(null);
   const consultantSnap = snaps.consultant;
   const draftKind = (() => {
@@ -370,6 +398,9 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
   })();
   useEffect(() => {
     const s = consultantSnap;
+    // A workflow project's document is its methods' results, written on the
+    // server; until it is known whether there is one, nothing is written here.
+    if (workflow !== null) return;
     // From the first prompt on: the transcript has it as soon as Start sent it,
     // and the draft is its own small request, so it need not wait for the answer.
     if (!started || !draftKind || !s?.loaded || !s.transcript) return;
@@ -385,7 +416,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
       first ? partial => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "pending", drafts: partial, skipped: d?.skipped })) : undefined)
       .then(drafts => setDraft(d => (d && d.kind !== kind ? d : { kind, status: "ready", drafts, basis, refinedBasis: refined, skipped: d?.skipped, format: DRAFT_FORMAT })))
       .catch(() => setDraft(d => (d && d.kind === kind && d.drafts.length ? { ...d, updating: false } : { kind, status: "failed", drafts: [] })));
-  }, [started, draftKind, consultantSnap, draft]);
+  }, [started, draftKind, consultantSnap, draft, workflow]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -443,14 +474,20 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
     return creating.current;
   }
 
-  /** The Prompt Pad's Start: the team goes into the project, the pad's text
-   *  becomes the first message, and the chat opens. No pick, no Start gate. */
-  async function handleActivate({ prompt, plan }: Activation) {
-    const { project: p, created } = await activateTeam({ plan, agents, ensureProject });
-    // A consultant of its own for this project.
-    setAgents(prev => [...prev, ...created]);
+  /**
+   * The Prompt Pad's Start (2026-12-11): the server has already made the
+   * project, its consultant and assistant, and queued the planning. Here the
+   * workspace opens on it at once — the methods arrive as they are written —
+   * and the pad's text becomes the first message.
+   */
+  async function handleActivate({ prompt, projectId: id }: Activation) {
+    const [p, a] = await Promise.all([getProject(id), listAgents()]);
+    if (!p) throw new Error("The project could not be opened. Try again.");
+    setAgents(prev => (a.length === 0 && prev.length > 0 ? prev : a));
+    setProject(p);
+    window.history.replaceState(null, "", `/dashboard/project/${p.id}`);
     handleAssigned(p);
-    setOpening(prompt);
+    setPendingOpening({ text: prompt, at: Date.now() });
     setStarted(true);
   }
 
@@ -681,7 +718,7 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           /* The start screen (meeting 2026-11-27): the landing on the left —
              one question, one empty field, three buttons and Run — and the
              Cockpit on the right, larger, guiding until the first prompt. */
-          <StartWorkspace onActivate={handleActivate} onDraft={setDraft} />
+          <StartWorkspace onActivate={handleActivate} />
         ) : !started ? (
           <main id="main-content" tabIndex={-1} className="workspace setup">
             <h1 className="visually-hidden">{project?.name && project.name !== "New Project" ? project.name : tr("New task")}</h1>
@@ -761,19 +798,23 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
             data-view={rightView} style={{ flexGrow: share("coach") }} {...slotProps("coach")}>
             <MethodsPanel
               tabs={sideTabs}
-              deliverable={deliverableFor("consultant", consultantAgent ? kindFor(consultantAgent) : null)}
-              draft={draft && consultantAgent && draft.kind === kindFor(consultantAgent) ? draft : null}
+              deliverable={workflow ? workflowDeliverable(workflow) : deliverableFor("consultant", consultantAgent ? kindFor(consultantAgent) : null)}
+              draft={workflow
+                ? { ...workflowDraft(workflow, tr("Preliminary")), skipped: draft?.kind === "workflow" ? draft.skipped : undefined }
+                : draft && consultantAgent && draft.kind === kindFor(consultantAgent) ? draft : null}
+              workflow={workflow}
+              onRerun={workflow && project ? methodId => rerunMethod(project.id, methodId) : undefined}
               snap={snaps.consultant}
               onSkip={(label, on) => setDraft(d => {
                 // Kept with the document, so a rewrite and the next visit both remember it.
-                const kind = consultantAgent ? kindFor(consultantAgent) : d?.kind;
+                const kind = workflow ? "workflow" : consultantAgent ? kindFor(consultantAgent) : d?.kind;
                 if (!kind) return d;
                 const base: DraftState = d && d.kind === kind ? d : { kind, status: "failed", drafts: [] };
                 const now = new Set(base.skipped ?? []);
                 if (on) now.add(label); else now.delete(label);
                 return { ...base, skipped: [...now] };
               })}
-              onRetry={() => { draftTry.current = null; setDraft(d => (d ? { ...d, status: "failed", drafts: [], updating: false, format: undefined } : null)); }}
+              onRetry={workflow ? undefined : () => { draftTry.current = null; setDraft(d => (d ? { ...d, status: "failed", drafts: [], updating: false, format: undefined } : null)); }}
               onOpenDoc={setOpenDoc}
               onMinimise={() => { setUnfolding(false); setCoachMode("min"); }} />
             {panelFor("coach")}

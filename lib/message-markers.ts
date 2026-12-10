@@ -74,6 +74,12 @@ export interface ParsedMessage {
   methods: MethodUpdate[];
   /** Methods whose Refine this reply finished ([[REFINED: Label]]): the document is written again. */
   refined: string[];
+  /**
+   * Method modules the dynamic consultant asks the app to run ([[RUN: method-id]],
+   * lib/dynamic-consultant.ts). Only the id: the backend checks it against the
+   * registry and the project before anything runs.
+   */
+  runs: string[];
 }
 
 /*
@@ -195,6 +201,13 @@ export function parseMarkers(raw: string): ParsedMessage {
     text = text.replace(raw, "");
   }
 
+  const runs: string[] = [];
+  for (const raw of text.match(/\[\[RUN:\s*[^\]]*\]\]/gi) ?? []) {
+    const id = raw.replace(/^\[\[RUN:\s*/i, "").replace(/\]\]$/, "").trim().toLowerCase();
+    if (/^[a-z0-9-]{1,60}$/.test(id) && !runs.includes(id)) runs.push(id);
+    text = text.replace(raw, "");
+  }
+
   // Unlike the others, MEMORY can appear more than once in one answer.
   const memories: MemoryNote[] = [];
   const raws = text.match(/\[\[MEMORY:\s*[^\]]*\]\]/gi) ?? [];
@@ -221,7 +234,7 @@ export function parseMarkers(raw: string): ParsedMessage {
   }
 
   text = text.replace(/\n{3,}/g, "\n\n").trim();
-  return { text, choices, multi, progress, topic, doc, memories, industry, title, files, methods, refined };
+  return { text, choices, multi, progress, topic, doc, memories, industry, title, files, methods, refined, runs };
 }
 
 /** Escapes a string for use inside a RegExp. */

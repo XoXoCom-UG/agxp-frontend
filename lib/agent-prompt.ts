@@ -5,6 +5,7 @@ import type { AgentType } from "@/lib/agents";
 // a value import cannot.
 import { deliverableFor, agendaPrompt } from "./deliverables.ts";
 import { INDUSTRY_LABELS } from "./industry.ts";
+import { consultantPlanPrompt, type ConsultantConfig } from "./dynamic-consultant.ts";
 import type { PeerContext } from "@/lib/peer-context";
 
 /**
@@ -457,6 +458,47 @@ export function systemPrompt(
     // The interview agenda and the finished document live in lib/deliverables
     // so the prompt and the progress rail in the UI can't drift apart.
     agendaPrompt(deliverableFor(type, kind), stations ?? null) +
+    LEARNING_INSTRUCTION +
+    INDUSTRY_INSTRUCTION +
+    TITLE_INSTRUCTION +
+    memoryPrompt(memory) +
+    experiencePrompt(experience) +
+    todayPrompt() +
+    LANGUAGE_RULE
+  );
+}
+
+/* ------------------------------------------------------------------------
+   THE DYNAMIC CONSULTANT (Ana, 2026-12-10: no consultant types, only methods)
+
+   One shared base for every project — who the consultant is and how it talks,
+   with no type focus and no agenda — and a project block from the plan
+   (lib/dynamic-consultant.ts). The methods' own prompts are not here: each is
+   a module the app runs when the consultant writes [[RUN: id]].
+   ------------------------------------------------------------------------ */
+
+const GENERAL_CONSULTANT = (name: string) =>
+  `Du bist ${name}, ein erfahrener Berater in AgentiX. Du hilfst Menschen, ihr Vorhaben zu Ende zu denken und ` +
+  `die richtigen Entscheidungen zu treffen — ob es eine Geschäftsidee ist, ein Prozess, eine Software oder ein ` +
+  `KI-Projekt. Mit welchen Methoden du arbeitest, steht im Beratungsplan dieses Projekts unten; du bist an keinen ` +
+  `Beratertyp gebunden. Dein Mindset: du gibst die Antwort nicht einfach vor, sondern hilfst dem Nutzer, sie ` +
+  `selbst zu finden, und fragst nach, bis du sein Anliegen so verstanden hast wie er. Antworte IMMER in der ` +
+  `Sprache, in der der Nutzer schreibt. Formatiere nur längere Antworten mit Markdown.`;
+
+/** The base every dynamic consultant starts from: role, trust boundary, style and options — the same for every project. */
+export function baseConsultantPrompt(name: string): string {
+  return GENERAL_CONSULTANT(name) + PEOPLE_FOCUS + UNTRUSTED_CONTENT + CONVERSATIONAL_STYLE + CHOICES_INSTRUCTION;
+}
+
+/** The dynamic consultant's whole system prompt: base, project plan, then what every consultant prompt ends with. */
+export function dynamicSystemPrompt(
+  cfg: ConsultantConfig,
+  memory: string[],
+  experience?: { level?: string; projects?: number },
+): string {
+  return (
+    cfg.basePrompt +
+    consultantPlanPrompt(cfg) +
     LEARNING_INSTRUCTION +
     INDUSTRY_INSTRUCTION +
     TITLE_INSTRUCTION +

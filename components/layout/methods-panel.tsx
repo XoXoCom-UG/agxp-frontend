@@ -9,6 +9,8 @@ import { ArtifactActions, versionLine } from "@/components/layout/deliverable-ra
 import { IconMinimise, IconSpark } from "@/components/layout/agxp-icons";
 import { md, handleCodeCopyClick } from "@/lib/markdown";
 import { useT } from "@/lib/language";
+import { WorkflowStatus } from "@/components/layout/workflow-status";
+import type { WorkflowView } from "@/lib/workflow-view";
 
 /**
  * The right-hand side of the workspace, when it is not the Assistant: the
@@ -29,7 +31,7 @@ import { useT } from "@/lib/language";
  * button). A [[DOC]] the consultant writes when asked in the chat still shows
  * in the header with its version, Open and the rest.
  */
-export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise, onSkip, onRetry }: {
+export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMinimise, onSkip, onRetry, workflow, onRerun }: {
   /** Methods or Assistant — drawn in the header, inside the card. */
   tabs?: React.ReactNode;
   /** What the Consultant is working toward — its title and its methods. */
@@ -45,6 +47,13 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
   onSkip?: (label: string, skip: boolean) => void;
   /** The document could not be written: ask for it again. */
   onRetry?: () => void;
+  /**
+   * A project started through the workflow (2026-12-11): its methods and their
+   * statuses above the document, which is then their validated results.
+   */
+  workflow?: WorkflowView | null;
+  /** Runs one method of the workflow again. */
+  onRerun?: (methodId: string) => Promise<void>;
 }) {
   const tr = useT();
   const d = deliverable;
@@ -81,7 +90,7 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
         <div className="mp-head-txt">
           <h2 id="mp-title" className="mp-title">{tr("Consulting Methods")}</h2>
           <p className="mp-sub">
-            {writing ? tr("Writing your document…")
+            {workflow ? "" : writing ? tr("Writing your document…")
               : updating ? tr("Rewriting with what you added…")
                 : coverage !== null ? tr("{n}% complete", { n: coverage }) : ""}
             {doc && rail ? `${coverage !== null ? " · " : ""}${versionLine(rail.version, doc.createdAt, rail.restored, tr)}` : ""}
@@ -104,6 +113,7 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
       </header>
 
       <div className="mp-body">
+        {workflow && <WorkflowStatus workflow={workflow} onRerun={onRerun} />}
         <article className="gd mp-doc" data-tour="document" aria-busy={writing || updating || undefined} onClick={handleCodeCopyClick}>
           {/* Written in the background from the first prompt: until it lands, its shape. */}
           {!written.length && draft?.status === "failed" && (
@@ -153,7 +163,7 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
             );
           })}
           {/* Still being written: the next sections' shape under the ones already there. */}
-          {writing && (
+          {writing && !workflow && (
             <div className="gd-wait" aria-hidden="true">
               {[0, 1, 2, 3].slice(0, written.length ? 1 : 4).map(i => <span key={i}><i /><i /><i /></span>)}
             </div>

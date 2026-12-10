@@ -1,0 +1,398 @@
+/**
+ * method-metadata.ts — what the unified method registry knows about each
+ * method beyond its prompt text (Ana, 2026-12-10, "Unified Method Registry").
+ *
+ * Two kinds of data, kept apart on purpose:
+ *
+ *   COPIED  — `description` is the `methods.description` the migrations wrote
+ *             (0024, 0028, 0036); lib/method-registry.test.ts reads the SQL and
+ *             fails if the two drift.
+ *   TAGGED  — situations, goals, stages and inputs are new: the methods never
+ *             said them in a form code can read. They come from each method's
+ *             own text (its trigger, what its station asks for) and are a
+ *             proposal for Ana and Tudor to check, not methodology: they decide
+ *             which methods the app OFFERS for a prompt, never what a method does.
+ *   AUTHORED — the research questions of the ten category-A methods ask for
+ *             exactly the columns the method's table writes, nothing more.
+ *
+ * The prompt text itself (what the consultant asks, what the document says)
+ * is not here: it stays where it was written and the registry points at it.
+ */
+
+import type { ResearchAgentId } from "./method-sources.ts";
+
+/* ------------------------------ vocabularies ----------------------------- */
+
+/** What a person's prompt can tell us about their situation. "any" = every project. */
+export const SITUATIONS = {
+  any: "Every project",
+  idea: "Only an idea so far, no business or team yet",
+  sell: "Wants to sell, launch or publish a product or service",
+  process: "Wants to improve an internal process or way of working",
+  software: "Builds software: an app, a platform, a tool",
+  ai: "Uses data, machine learning or an AI agent",
+  regulated: "Processes personal data or works in a regulated industry",
+  people: "Changes how people work: roles, tasks, tools or teams",
+  startup: "A young company or founding team with few people",
+  enterprise: "An established organisation with many systems and departments",
+  running: "The project is already running or live",
+} as const;
+export type Situation = keyof typeof SITUATIONS;
+
+/** What the person wants to get out of the project. */
+export const GOALS = {
+  validate: "Find out whether the idea holds up",
+  market: "Understand customers, market and competition",
+  requirements: "Pin down what exactly has to be built or changed",
+  plan: "A plan: steps, phases, people, dates",
+  technology: "Choose the technology",
+  cost: "Know what it costs",
+  risk: "See what could go wrong, and prevent it",
+  measure: "Define and measure success",
+  adoption: "Bring the people along",
+  compliance: "Stay within the rules",
+  decide: "Take a decision between options",
+} as const;
+export type Goal = keyof typeof GOALS;
+
+/** Where in its life a project is when the method is useful. */
+export const STAGES = {
+  idea: "Idea",
+  planning: "Planning",
+  building: "Building",
+  rollout: "Rollout",
+  running: "Running",
+} as const;
+export type Stage = keyof typeof STAGES;
+
+/**
+ * What a method needs to know about the project. The ids are also the
+ * placeholders of the research questions ({market}, {idea} …).
+ */
+export const INPUTS = {
+  idea: "What the project is, in one sentence",
+  problem: "The problem it solves",
+  audience: "Who it is for: customers or users",
+  market: "Country or region, and industry",
+  goal: "What success looks like",
+  "current-state": "How it works today",
+  "pain-points": "What hurts today",
+  team: "Who works on it: size, roles, skills",
+  budget: "The money available",
+  timeline: "By when",
+  systems: "The IT systems that exist",
+  data: "Which data exists, and where",
+  "org-size": "Size of the organisation: people, departments",
+  stack: "The technology chosen or in use",
+  vendors: "External services and providers in use",
+  capabilities: "The capabilities the project needs",
+  "ai-task": "What the AI is supposed to do",
+  features: "The features or scope",
+  "live-usage": "Users and numbers from a live product",
+  "personal-data": "Whether personal data is processed",
+  decision: "An open decision with trade-offs",
+  "people-affected": "The roles and teams the change reaches",
+  "known-competitors": "Competitors or alternatives the person already knows",
+} as const;
+export type InputId = keyof typeof INPUTS;
+
+/* ------------------------------- questions ------------------------------- */
+
+/**
+ * One question a method needs the web to answer. German, like every prompt;
+ * {input} placeholders are filled from the project before it is asked. The
+ * answer names exactly what the method's table needs, and the research agent
+ * looks up nothing else.
+ */
+export interface ResearchQuestion {
+  agent: ResearchAgentId;
+  question: string;
+  answer: string;
+}
+
+/* ------------------------------- the table ------------------------------- */
+
+export interface MethodMeta {
+  description: string;
+  situations: Situation[];
+  goals: Goal[];
+  stages: Stage[];
+  required: InputId[];
+  optional: InputId[];
+  /** Other methods whose output this one builds on, as its own text says. */
+  dependsOn?: string[];
+  questions?: ResearchQuestion[];
+}
+
+const w = (x: string) => x.split(" ").filter(Boolean);
+/** description | situations | goals | stages | required inputs | optional inputs */
+function t(description: string, sit: string, goals: string, stages: string, req: string, opt = "", more: Partial<MethodMeta> = {}): MethodMeta {
+  return {
+    description,
+    situations: w(sit) as Situation[],
+    goals: w(goals) as Goal[],
+    stages: w(stages) as Stage[],
+    required: w(req) as InputId[],
+    optional: w(opt) as InputId[],
+    ...more,
+  };
+}
+
+const q = (agent: ResearchAgentId, question: string, answer: string): ResearchQuestion => ({ agent, question, answer });
+
+export const METHOD_META: Record<string, MethodMeta> = {
+  /* ---- shared by every expertise ---- */
+  "Knowledge Check": t("Three quick questions that set the level of everything that follows.",
+    "any", "", "idea planning", "", "team"),
+  "Lexicon": t("Every foreign term in the document, clustered by topic and explained.",
+    "any", "", "idea planning", "idea"),
+  "At a Glance": t("The whole case in one table: core problem, description, required knowledge, recommended direction.",
+    "any", "decide", "idea planning", "idea", "problem goal"),
+
+  /* ---- A: external research ---- */
+  "Competitor Benchmark": t("Compares the idea with 3-5 alternatives on the features that matter to users, and names the white space.",
+    "sell idea startup", "market validate", "idea planning", "idea audience market", "problem known-competitors", {
+      questions: [
+        q("competitors",
+          "Welche 3-5 Anbieter oder Ersatzlösungen lösen {problem} heute für {audience} in {market}?",
+          "Je Alternative: Name, offizielle Website, was sie anbietet und für wen."),
+        q("competitors",
+          "Was bietet jede dieser Alternativen bei den Kriterien, die {audience} wichtig sind, und was kostet sie öffentlich?",
+          "Je Alternative und Kriterium: vorhanden, nicht vorhanden oder teilweise; der öffentliche Preis oder \"Preis nicht öffentlich\"."),
+      ],
+    }),
+  "Market / Opportunity Gaps": t("Market situation against its potential: demand the user does not serve yet.",
+    "sell idea startup", "market validate", "idea planning", "idea market", "audience known-competitors", {
+      questions: [
+        q("market",
+          "Wie groß ist der Markt für {idea} in {market}, und wie wächst er?",
+          "Marktgröße mit Wert, Jahr, Region und wer sie angibt; das Wachstum mit Zeitraum."),
+        q("market",
+          "Welche Nachfrage in {market} rund um {idea} bedient heute niemand gut?",
+          "Je Lücke: was Kunden suchen oder beklagen, mit Beleg — keine Lücke ohne Quelle."),
+      ],
+    }),
+  "Scenario Planning": t("Best, base and worst case for the plan, with early warning signs and responses.",
+    "sell startup enterprise", "risk decide", "planning", "idea market", "timeline budget", {
+      questions: [
+        q("market",
+          "Welche Treiber und Unsicherheiten bestimmen in den nächsten 1-3 Jahren den Markt für {idea} in {market} (Nachfrage, Technik, Regeln, Preise)?",
+          "Je Treiber: was sich ändert, ein beobachtbares Zeichen mit Zahl oder Ereignis, und die Quelle."),
+      ],
+    }),
+  "Build / Buy / Partner Matrix": t("Per capability: build it, buy it or partner — scored on cost, time and control.",
+    "software ai startup enterprise", "technology cost decide", "planning", "idea capabilities", "budget team known-competitors", {
+      questions: [
+        q("tools",
+          "Welche fertigen Produkte, Dienste oder möglichen Partner decken {capabilities} für {idea} schon ab?",
+          "Je Fähigkeit: Name, was es abdeckt, öffentlicher Preis oder \"Preis nicht öffentlich\", Website."),
+      ],
+    }),
+  "Cost Model (TCO)": t("One-time and monthly costs with assumptions, people time included.",
+    "software ai startup enterprise", "cost", "planning", "idea", "stack team budget", {
+      questions: [
+        q("tools",
+          "Was kosten die Dienste und Lizenzen, die {idea} braucht ({stack}), öffentlich — einmalig und monatlich?",
+          "Je Dienst: Preismodell, Preis mit Einheit (pro Monat, pro Nutzer, pro 1.000 Aufrufe) und Stand der Preisseite."),
+      ],
+    }),
+  "Lean Tech Stack": t("Fastest stack to ship, with the trigger for replacing each choice.",
+    "startup software", "technology cost", "planning", "idea", "team budget", {
+      questions: [
+        q("tools",
+          "Welche verwalteten Dienste und Vorlagen eignen sich je Schicht (Frontend, Backend, Daten, Hosting) für ein MVP von {idea}, und ab welcher Nutzung werden sie teuer oder zu eng?",
+          "Je Dienst: Schicht, kostenlose Grenze oder Preis, und das Limit, ab dem man wechseln müsste."),
+      ],
+    }),
+  "Tech Stack Decisions (ADR)": t("Architecture decision records: what was decided, the alternatives, why, the consequence.",
+    "software ai", "technology decide", "planning", "idea", "stack budget", {
+      questions: [
+        q("tools",
+          "Welche Optionen gibt es für die großen Technikentscheidungen von {idea} (Hosting, Datenbank, Framework), und worin unterscheiden sie sich laut Anbieter?",
+          "Je Entscheidung mindestens zwei Optionen, je Option Preis und die Grenze, die der Anbieter selbst nennt."),
+      ],
+    }),
+  "Model Options": t("Compares 2-3 technical approaches including a simple baseline.",
+    "ai", "technology decide", "planning", "ai-task", "data budget", {
+      questions: [
+        q("tools",
+          "Welche aktuellen KI-Modelle oder fertigen Dienste lösen {ai-task}, und was brauchen und kosten sie?",
+          "Je Modell oder Dienst: Anbieter, welche Daten es braucht, Preis je Einheit."),
+      ],
+    }),
+  "Vendor Lock-in Check": t("Rates how hard it would be to leave each external service.",
+    "software ai enterprise", "risk technology", "planning", "vendors", "stack", {
+      questions: [
+        q("tools",
+          "Wie kommt man von {vendors} wieder weg: Datenexport, Formate, Kündigungsfristen?",
+          "Je Anbieter: ob ein Export möglich ist, in welchem Format, und die Kündigungsfrist."),
+      ],
+    }),
+  "Compliance Check": t("Regulations that apply, the requirement, status and action.",
+    "regulated ai enterprise", "compliance risk", "planning", "idea market", "personal-data", {
+      questions: [
+        q("regulation",
+          "Welche Regeln gelten für {idea} in {market}: DSGVO, EU AI Act (Risikoklasse), Aufsicht der Branche?",
+          "Je Regel: was sie verlangt und ab wann, mit Gesetzestext oder Behörde als Quelle."),
+      ],
+    }),
+
+  /* ---- B: reuse the research ---- */
+  "SWOT": t("Strengths, weaknesses, opportunities and threats of the plan.",
+    "sell idea startup", "validate market decide", "idea planning", "idea market", "known-competitors"),
+  "Idea Check": t("Your idea in one sentence: who it is for, which problem it solves, why now and how far it is.",
+    "idea sell startup", "validate", "idea", "idea", "audience problem"),
+  "Lean Canvas": t("One-page business model: problem, customer, value, solution, channels, revenue, costs, key metric, advantage.",
+    "startup idea sell", "validate market", "idea", "idea audience", "market budget"),
+  "Personas": t("Short profiles of the main user types: context, goal, frustration, reason to return.",
+    "sell idea software", "market requirements", "idea planning", "audience", "market"),
+  "Jobs-to-be-Done": t("Describes the job the user hires the product for: when, want, so that.",
+    "sell idea software", "market validate", "idea planning", "audience problem", "known-competitors",
+    { dependsOn: ["Personas"] }),
+  "Use-Case Prioritization": t("Rates AI use cases by value, effort and data readiness into Quick Win, Strategic Bet, Later, Drop.",
+    "ai enterprise", "decide plan", "planning", "idea data", "market"),
+  "AI Use-Case Canvas": t("A one-page card per AI use case: problem, users, data, model idea, value, risk, owner.",
+    "ai enterprise", "plan decide", "planning", "ai-task data", "audience"),
+  "Risk Register": t("Risks with impact, likelihood and mitigation, focused on the consultant's domain.",
+    "any", "risk", "planning", "idea", "market timeline budget"),
+  "Governance Model": t("Who decides what, who is consulted, how often, and which rules apply.",
+    "enterprise ai regulated", "compliance plan", "planning rollout", "org-size", "personal-data"),
+  "Infrastructure Plan": t("Cloud, on-premises or hybrid per layer, with the technology and the reason.",
+    "software ai enterprise", "technology cost", "planning", "idea", "stack personal-data"),
+  "Data & ML Pipeline": t("Stages from data ingest to model serving and monitoring, with tool, frequency and owner.",
+    "ai", "technology", "planning building", "data ai-task", "stack"),
+  "Fear & Myth Board": t("Collects fears and myths about the change and answers each honestly.",
+    "people", "adoption", "planning rollout", "people-affected"),
+
+  /* ---- C: project context and reasoning ---- */
+  "Gap Analysis + Action Plan": t("Current against desired state per dimension, with the gap and a prioritised action plan.",
+    "process enterprise idea", "plan decide", "planning", "goal current-state", "market"),
+  "Future Headline": t("The user writes the news headline of their success 12 months from now; the agent works backwards.",
+    "idea sell startup", "validate measure", "idea", "idea goal", "audience",
+    { dependsOn: ["SMART Goals"] }),
+  "Consultant-Coach Debate": t("Consultant and Coach argue for and against a key decision, then the user decides.",
+    "startup enterprise process", "decide", "planning", "decision", "goal budget"),
+  "SMART Goals": t("Goals rewritten until each can be answered with yes or no.",
+    "any", "measure plan", "planning", "goal", "timeline budget"),
+  "People & Change": t("Who is affected, what worries them, how they are told and trained, and when each group goes live.",
+    "people process enterprise", "adoption", "planning rollout", "people-affected", "org-size timeline"),
+  "Requirements (User Stories + MoSCoW)": t("User stories with acceptance criteria and a MoSCoW priority.",
+    "software process", "requirements", "planning building", "idea audience", "features"),
+  "Impact Mapping": t("Links a measurable goal to actors, the behaviour change wanted, and deliverables.",
+    "process software sell", "requirements measure", "planning", "goal audience"),
+  "Edge Case Hunt": t("Systematically asks what happens in unusual situations, for every must-have story.",
+    "software process", "requirements risk", "planning building", "features"),
+  "Definition of Done": t("A shared checklist every feature must pass before it counts as done.",
+    "software", "plan measure", "building", "features team"),
+  "Roadmap": t("Phases with milestones, owners and gates to the next phase.",
+    "enterprise ai process", "plan", "planning", "goal timeline", "team budget",
+    { dependsOn: ["Use-Case Prioritization"] }),
+  "Stakeholder Map": t("Groups by interest and influence, with stance and how to involve them.",
+    "enterprise people", "adoption", "planning", "people-affected", "org-size"),
+  "Pre-Mortem": t("Assume the project failed in 12 months and ask why; each reason gets a prevention action.",
+    "startup enterprise sell", "risk decide", "planning", "idea", "budget timeline market"),
+  "OKRs": t("Objectives with 2-3 measurable key results each.",
+    "startup enterprise sell", "measure plan", "planning", "goal", "timeline"),
+  "Problem Framing": t("Translates a business question into an ML task with input, output and the decision it supports.",
+    "ai", "requirements", "planning", "ai-task", "data"),
+  "Human-in-the-Loop Design": t("Defines when the AI decides alone, when it suggests, and when a human must decide.",
+    "ai regulated", "risk compliance", "planning building", "ai-task", "people-affected personal-data"),
+  "Evaluation Metrics": t("Technical model metrics translated into business meaning, with baseline and target.",
+    "ai", "measure", "planning building", "ai-task goal", "data"),
+  "PoC Experiment Plan": t("Hypothesis, dataset, success threshold, timebox and next step for a proof of concept.",
+    "ai", "plan validate", "building", "ai-task data goal", "timeline"),
+  "MVP Scope (MoSCoW)": t("Feature list prioritised into Must, Should, Could, Won't for the first release.",
+    "software startup sell", "requirements plan", "planning", "idea features", "audience",
+    { dependsOn: ["Personas"] }),
+  "User Journey": t("Stages the user goes through, with feelings and drop-off risks.",
+    "software sell", "requirements", "planning", "audience features"),
+  "A/B Test Plan": t("Controlled test of two variants with metric, sample size and decision rule.",
+    "software running", "measure validate", "running", "live-usage", "features"),
+  "Feature Kill List": t("Features explicitly decided not to build, with the reason.",
+    "software startup", "requirements decide", "planning", "features", "budget timeline"),
+  "Fake Door Test": t("A button or landing page for a feature that does not exist yet, to measure real interest.",
+    "software sell", "validate", "planning building", "features audience", "live-usage"),
+  "Retention Hook Map": t("Trigger, action, reward and investment that bring users back.",
+    "software sell", "measure", "planning building", "audience features", "live-usage"),
+  "Assumption Tests": t("The riskiest assumptions with the cheapest test and the signal that proves or kills them.",
+    "idea startup sell", "validate risk", "idea planning", "idea", "audience market"),
+  "Architecture Overview": t("Components, their responsibility, technology and who they talk to.",
+    "software ai", "technology", "planning", "idea", "systems stack"),
+  "Non-Functional Requirements": t("Performance, scalability, security and availability as measurable requirements.",
+    "software", "requirements", "planning", "idea audience", "live-usage"),
+  "Failure Mode Walkthrough": t("Walks through each component asking what happens when it fails.",
+    "software ai", "risk", "planning building", "idea", "stack",
+    { dependsOn: ["Architecture Overview"] }),
+  "Load Story": t("A concrete story of 10x and 100x usage and what breaks first.",
+    "software startup", "risk technology", "planning", "idea audience", "live-usage"),
+  "Change Impact": t("What changes in systems, processes and roles, how strongly, and for whom.",
+    "enterprise people process", "adoption", "planning", "people-affected current-state", "systems"),
+  "MVP Core Loop": t("The smallest repeatable loop a stranger can use without help, with done-criteria per step.",
+    "startup software", "requirements", "planning building", "idea audience", "features"),
+  "Pivot Triggers": t("Pre-defined signals that mean change direction, with the alternative.",
+    "startup sell", "risk measure", "building running", "goal", "live-usage market"),
+  "Build-Measure-Learn Milestones": t("Weekly loop of what to build, what to measure and which decision follows.",
+    "startup software", "plan measure", "building", "idea goal", "timeline"),
+  "Role Matrix": t("How each role's tasks change: today, after the change, and what stays.",
+    "people process", "adoption", "planning", "people-affected current-state"),
+  "Champion Network": t("Volunteers in each team who try the change first and help colleagues.",
+    "people enterprise", "adoption", "rollout", "people-affected org-size"),
+  "Training & Communication Plan": t("When which group gets which message or training, through which channel, by whom.",
+    "people enterprise", "adoption", "rollout", "people-affected timeline"),
+  "Adoption KPIs": t("Usage measures with target, source and deadline.",
+    "people software running", "measure adoption", "rollout running", "goal", "live-usage"),
+  "First Steps Plan": t("Three steps in time, this week, this month and after: who does what, how long, and how you know it worked.",
+    "idea startup", "plan", "idea", "idea", "timeline budget team"),
+  "First Small Version": t("The smallest version worth trying first: what must be in it, what can wait and what stays out.",
+    "ai idea software", "requirements plan", "idea planning", "idea", "features"),
+
+  /* ---- D: internal company information ---- */
+  "As-Is / To-Be": t("Side by side: how things work today and how they should work after the project.",
+    "process enterprise", "requirements plan", "planning", "current-state goal", "systems"),
+  "Process Mapping": t("Step-by-step To-Be process with roles, inputs and outputs.",
+    "process enterprise", "requirements", "planning", "current-state", "people-affected systems"),
+  "Pain Point Heatmap": t("Rates pain points by frequency and severity to show where to start.",
+    "process", "requirements decide", "planning", "pain-points", "current-state"),
+  "Data Mapping": t("Maps every data field the use case needs to its source, owner and quality.",
+    "process ai enterprise", "requirements", "planning", "data systems"),
+  "Data Readiness": t("Checks whether the data for an AI use case exists, is labelled, good enough and accessible.",
+    "ai", "plan risk", "planning", "data", "systems"),
+  "Label Audit": t("Checks a sample of training labels for errors and inconsistency.",
+    "ai", "risk", "building", "data"),
+  "IT Landscape": t("Inventory of the systems the use case touches.",
+    "enterprise", "requirements", "planning", "systems"),
+  "Integration Blueprint": t("Data flows between systems: from, to, interface, frequency, data.",
+    "enterprise software", "technology", "planning", "systems data"),
+  "AI Model Register": t("Company-wide list of all AI models and tools in use, with owner and risk level.",
+    "enterprise ai regulated", "compliance", "running", "org-size", "systems"),
+  "Shadow AI Scan": t("Finds AI tools employees already use without approval.",
+    "enterprise ai", "risk compliance", "running", "org-size"),
+  "Data Lineage Map": t("Shows where data comes from, how it is transformed and where it ends up.",
+    "enterprise regulated ai", "compliance", "planning", "data systems"),
+  "Skill-Gap Analysis": t("Skills per group: current against target level and how to close the gap.",
+    "people enterprise ai", "adoption plan", "planning", "people-affected", "team"),
+  "ADKAR Assessment": t("Awareness, Desire, Knowledge, Ability, Reinforcement per group; finds where the change gets stuck.",
+    "people enterprise", "adoption", "planning rollout", "people-affected"),
+  "Team Setup": t("Roles, people, ownership and time commitment.",
+    "startup", "plan", "planning", "team", "budget"),
+  "Hiring Scorecard": t("Defines the next hire by outcomes, not job titles.",
+    "startup", "plan", "planning building", "team", "budget"),
+  "What the AI Needs": t("The information the AI works with: do you have it, where is it, may you use it, and what is missing.",
+    "ai idea", "requirements risk", "idea planning", "ai-task", "data personal-data"),
+  "Root Cause Analysis (5 Whys)": t("Asks why repeatedly until reaching a cause the team can act on.",
+    "ai process running", "risk decide", "running", "pain-points", "data"),
+  "Capability Maturity": t("Rates the organisation 1-5 per dimension against a target level.",
+    "enterprise ai people", "plan", "planning", "org-size current-state", "market"),
+
+  /* ---- E: monitoring or later stages (Knowledge Check is C, with the shared ones above) ---- */
+  "Transformation Pulse Check": t("A monthly five-question check on progress, energy and blockers.",
+    "running enterprise", "measure", "running", "goal", "team"),
+  "Weekly Ship Log": t("One line per week: what shipped, what was learned.",
+    "startup running", "measure", "running", "team"),
+  "Win Wall": t("A visible collection of small wins from the new way of working.",
+    "people running", "adoption measure", "running", "people-affected"),
+  "Model Card": t("Short fact sheet of a model: purpose, data, performance, limits, owner.",
+    "ai running", "compliance measure", "running", "ai-task data"),
+  "Tech Debt Log": t("Shortcuts taken on purpose, why, and when to pay them back.",
+    "startup software running", "risk", "building running", "stack"),
+};
