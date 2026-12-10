@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient, userClient } from "@/lib/server-db";
 import { TYPE_CATALOG } from "@/lib/agent-types";
@@ -67,17 +68,23 @@ export async function startProject(owner: string, key: string, input: StartInput
 
 /* ---------------------------------- runner --------------------------------- */
 
-/** Who may call the job runner: the cron (Vercel or pg_cron) and the app's own kicks. */
+/**
+ * Who may call the job runner: only the app itself. The key is derived from
+ * the service role key (an HMAC with a fixed label), which only the server
+ * has — so there is no extra secret to set in Vercel (Ana, 2026-12-11: no
+ * access to add CRON_SECRET), and the service role key itself never travels.
+ */
 export function runnerSecret(): string | null {
-  return process.env.CRON_SECRET?.trim() || null;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return key ? createHmac("sha256", key).update("agxp-job-runner").digest("hex") : null;
 }
 
 /**
  * Starts a job runner invocation now, without waiting for it: a request to
  * /api/jobs/run that is let go after it was sent. The runner does not read
  * the request's abort signal, so it keeps working after this side hangs up.
- * Losing a kick costs only latency: the cron runs the queue every minute and
- * the workspace's status reads kick again when a job has waited too long.
+ * Losing a kick costs only latency: the workspace's status reads kick again
+ * when a job has waited too long, and every finished job kicks the next.
  */
 export async function kickRunner(origin: string): Promise<void> {
   const secret = runnerSecret();
@@ -89,7 +96,7 @@ export async function kickRunner(origin: string): Promise<void> {
       signal: AbortSignal.timeout(1500),
       cache: "no-store",
     });
-  } catch { /* timed out on purpose, or the runner is unreachable: the cron picks it up */ }
+  } catch { /* timed out on purpose, or the runner is unreachable: the next kick picks it up */ }
 }
 
 /** A job that should be running and is not: queued for a while, or a lease that ran out. */

@@ -23,9 +23,12 @@ import type { StartInput } from "@/lib/workflow-server";
 /**
  * The job runner (Ana, 2026-12-11): the durable half of Start. It is invoked
  * as its own request — app/api/jobs/run, by Start, by every job that finishes
- * and by a cron each minute — claims a batch of ready jobs from agxp_jobs and
- * runs them to the end INSIDE that request (awaited, nothing left dangling
- * after the response). A job holds a lease for longer than the function may
+ * and by the workspace when a job waited too long — claims batches of ready
+ * jobs from agxp_jobs and runs them to the end INSIDE that request (awaited,
+ * nothing left dangling after the response). There is no cron (2026-12-11):
+ * before it stops, a runner waits for a job that comes due within the next
+ * minute (a retry, an account that was busy) and runs it too, so a project
+ * finishes with the browser closed. A job holds a lease for longer than the function may
  * live; if the function dies, the lease runs out and the next runner takes the
  * job again. Closing the browser changes nothing here.
  *
@@ -71,22 +74,60 @@ class Refused extends Error {}
 
 interface Meter { spent: SpentTokens; estimated: number }
 
-/** Runs one batch. Returns how many jobs ran. */
+/**
+ * How long a runner keeps taking work: a job it starts may run JOB_TIMEOUT_MS
+ * (270 s), and the function lives 300 s, so it claims only in its first 25 s.
+ */
+const RUNNER_BUDGET_MS = 25_000;
+/** A job due further ahead than this is left to the next kick or status read. */
+const WAIT_AHEAD_MS = 60_000;
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Claims and runs batches until there is nothing ready; then, while its
+ * budget lasts, waits for the next job due soon and goes on. A job due after
+ * its budget (but within WAIT_AHEAD_MS) gets a fresh runner before this one
+ * stops. Retries and deferrals are 20 s at most, so a runner kicked by the
+ * job that just finished is normally there to take them. Returns how many jobs ran.
+ */
 export async function runJobs(origin: string): Promise<{ ran: number; error?: string }> {
   const db = serviceClient();
   if (!db) return { ran: 0, error: "SUPABASE_SERVICE_ROLE_KEY is not set" };
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { ran: 0, error: "ANTHROPIC_API_KEY is not set" };
-  const worker = crypto.randomUUID();
-  const { data, error } = await db.rpc("agxp_claim_jobs", { p_worker: worker, p_limit: BATCH, p_lease_seconds: JOB_LEASE_SECONDS });
-  if (error) {
-    console.error("[jobs] could not claim:", error.message);
-    return { ran: 0, error: error.message };
-  }
-  const jobs = (data ?? []) as Job[];
   const anthropic = new Anthropic({ apiKey });
-  await Promise.allSettled(jobs.map(job => runOne(db, anthropic, worker, job, origin)));
-  return { ran: jobs.length };
+  const started = Date.now();
+  let ran = 0;
+  for (;;) {
+    const worker = crypto.randomUUID();
+    const { data, error } = await db.rpc("agxp_claim_jobs", { p_worker: worker, p_limit: BATCH, p_lease_seconds: JOB_LEASE_SECONDS });
+    if (error) {
+      console.error("[jobs] could not claim:", error.message);
+      return { ran, error: error.message };
+    }
+    const jobs = (data ?? []) as Job[];
+    if (jobs.length) {
+      await Promise.allSettled(jobs.map(job => runOne(db, anthropic, worker, job, origin)));
+      ran += jobs.length;
+    }
+    if (jobs.length && Date.now() - started < RUNNER_BUDGET_MS) continue;
+    if (jobs.length) break;
+    // Nothing ready: is something due soon? Then wait for it instead of leaving it to nobody.
+    const { data: next } = await db.from("agxp_jobs").select("run_after").eq("status", "queued")
+      .order("run_after").limit(1).maybeSingle();
+    const dueIn = next ? new Date(next.run_after as string).getTime() - Date.now() : Infinity;
+    if (dueIn > WAIT_AHEAD_MS) break;
+    const left = RUNNER_BUDGET_MS - (Date.now() - started);
+    if (dueIn > left) {
+      // Not within this runner's budget: wait what it may, then hand over to a fresh one.
+      if (left > 0) await sleep(left);
+      await kickRunner(origin);
+      break;
+    }
+    await sleep(Math.max(250, dueIn + 250));
+  }
+  return { ran };
 }
 
 async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, job: Job, origin: string) {
@@ -102,7 +143,7 @@ async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, 
     else if (err instanceof Refused) result = { outcome: "failed", error: err.message };
     else {
       console.error(`[jobs] ${job.key} failed:`, err);
-      result = { outcome: "retry", error: "The step failed unexpectedly.", retryIn: 30 * job.attempts };
+      result = { outcome: "retry", error: "The step failed unexpectedly.", retryIn: Math.min(20, 10 * job.attempts) };
     }
   }
   const { data: status } = await db.rpc("agxp_finish_job", {

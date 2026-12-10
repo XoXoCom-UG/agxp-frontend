@@ -22,8 +22,7 @@
 --     scriu pe job.
 --
 -- Joburile le ruleaza app/api/jobs/run (lib/job-runner.ts), pornit imediat de
--- Start si de fiecare job terminat, iar din minut in minut de un cron
--- (supabase/schedule_job_runner.sql), ca nimic sa nu depinda de un tab deschis.
+-- Start si de fiecare job terminat, ca nimic sa nu depinda de un tab deschis.
 --
 -- Doar service role scrie in tabelele astea (functiile de mai jos sunt doar
 -- pentru el). Omul le poate citi pe ale lui (owner_id = auth.uid()), si prin

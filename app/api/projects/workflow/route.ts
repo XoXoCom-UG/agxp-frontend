@@ -12,7 +12,7 @@ import { hasStaleJobs, kickRunner, readWorkflow } from "@/lib/workflow-server";
  *
  * The workspace reads it when it opens and again whenever Realtime says a row
  * changed. When a job has waited longer than it should, the read also starts a
- * runner — a second safety net beside the cron.
+ * runner — the safety net when a kick was lost, a retry came due or a server died.
  */
 export async function GET(req: NextRequest) {
   const userId = await callerId(req);

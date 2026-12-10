@@ -5,12 +5,10 @@ import { runnerSecret } from "@/lib/workflow-server";
 
 /**
  * The job runner's door (lib/job-runner.ts). Called by:
- *   - Start, the status read and every finished job (POST), to go on at once;
- *   - a cron every minute (GET) — Vercel Cron sends `Authorization: Bearer
- *     $CRON_SECRET` by itself; supabase/schedule_job_runner.sql does the same
- *     from the database with pg_cron + pg_net.
- * Only with that secret. In development, without one set, anyone local may
- * call it.
+ *   - Start, the status read and every finished job (POST), to go on at once.
+ * Only with the app's own key (runnerSecret(), derived from the service role
+ * key; no cron and no extra secret, 2026-12-11). In development without a
+ * service role key, anyone local may call it — and it then has nothing to run.
  *
  * The jobs run to their end inside this request — the response waits for
  * them. Nothing is left running after it; a function that is cut off leaves

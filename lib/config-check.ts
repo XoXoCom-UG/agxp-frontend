@@ -45,14 +45,6 @@ const SPEC: ConfigFinding[] = [
       "agent's replies can't be saved. Beta keys cannot be redeemed.",
   },
   {
-    key: "CRON_SECRET",
-    level: "silent",
-    consequence:
-      "In production no project gets past \"Planning\": the job runner (/api/jobs/run) refuses every " +
-      "call, so no plan or method is ever written. Set any long random value, the same in " +
-      "Vercel and in supabase/schedule_job_runner.sql.",
-  },
-  {
     key: "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
     level: "optional",
     consequence:

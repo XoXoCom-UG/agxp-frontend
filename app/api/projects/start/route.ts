@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const { projectId, created } = await startProject(userId, key, input);
-    // The planning job is in the database already; this only saves the minute until the cron.
+    // The planning job is in the database already; this starts the runner for it now.
     after(() => kickRunner(req.nextUrl.origin));
     return NextResponse.json({ projectId, created }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
