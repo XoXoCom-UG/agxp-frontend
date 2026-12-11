@@ -63,10 +63,20 @@ export const viewport: Viewport = {
 };
 
 /** `androidBridge` is what Capacitor's web view injects; display-mode
- *  standalone is the PWA opened from the home screen. */
-const APP_SHELL_SCRIPT =
-  "try{if(window.androidBridge||window.matchMedia('(display-mode: standalone)').matches)" +
-  "document.documentElement.classList.add('app-shell')}catch(e){}";
+ *  standalone is the PWA opened from the home screen. In the app it also
+ *  marks `kb-open` while the on-screen keyboard is up: the window is then
+ *  well under the tallest it has been at this width (it resizes for the
+ *  keyboard), which focus alone cannot tell. */
+const APP_SHELL_SCRIPT = `try{(function(){
+var d=document.documentElement;
+if(!(window.androidBridge||window.matchMedia('(display-mode: standalone)').matches))return;
+d.classList.add('app-shell');
+var w=0,tall=0;
+function kb(){var iw=window.innerWidth,ih=window.innerHeight;
+if(iw!==w){w=iw;tall=ih;}if(ih>tall)tall=ih;
+d.classList.toggle('kb-open',ih<tall*0.8);}
+kb();window.addEventListener('resize',kb);
+})()}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

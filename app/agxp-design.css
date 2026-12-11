@@ -10584,9 +10584,12 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
   html.app-shell .atb-item.active{ color:var(--foreground); }
   html.app-shell .atb-item.active svg{ color:var(--primary-soft); }
   html.app-shell .atb-item:active{ background:var(--tint-4); }
-  /* While typing the keyboard is up and the tab bar would ride on top of it,
-     taking room from the text: out of the way, as in any app. */
-  html.app-shell:has(textarea:focus, input:not([type="checkbox"]):not([type="radio"]):focus, [contenteditable="true"]:focus) .app-tabbar{ display:none; }
+  /* While the keyboard is up the tab bar would ride on top of it, taking room
+     from the text: out of the way, as in any app. `kb-open` is set by the
+     script in app/layout.tsx when the window has shrunk for the keyboard —
+     not on focus alone: the Prompt Pad takes focus on load, with no keyboard
+     shown, and the bar must still be there. */
+  html.app-shell.kb-open .app-tabbar{ display:none; }
 
   /* The top bar gives its places to the tab bar. */
   html.app-shell .navbar .nb-right > .nb-tabs,
