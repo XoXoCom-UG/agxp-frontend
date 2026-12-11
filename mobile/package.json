@@ -1,0 +1,21 @@
+{
+  "name": "agxp-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentiX as a native Android (later iOS) app: a Capacitor shell around the deployed site.",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android",
+    "run": "cap run android",
+    "doctor": "cap doctor"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}

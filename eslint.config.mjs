@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     // .next build output. Linting them reported thousands of errors in
     // generated code that is not part of this tree.
     ".claude/**",
+    // The native app shell (Capacitor): its own package, and android/ holds
+    // generated Gradle and web-runtime files.
+    "mobile/**",
   ]),
 ]);
 

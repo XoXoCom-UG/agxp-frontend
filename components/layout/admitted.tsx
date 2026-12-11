@@ -8,6 +8,7 @@ import { BetaGate } from "@/components/layout/beta-gate";
 import { TourHost } from "@/components/layout/tour-host";
 import { FeedbackButton } from "@/components/layout/feedback-button";
 import { BillingReturn } from "@/components/layout/billing-return";
+import { InstallHint } from "@/components/layout/install-hint";
 
 /**
  * Wraps every signed-in page while the product is invite-only.
@@ -40,6 +41,7 @@ export function Admitted({ children }: { children: React.ReactNode }) {
   // The tour rides along for the same reason the gate does: mounted once
   // here, every signed-in screen has it, including the next one somebody
   // adds. It draws nothing until it decides this account has not seen it.
-  // The note on coming back from Stripe Checkout rides along the same way.
-  return <><TourHost />{children}<FeedbackButton /><BillingReturn /></>;
+  // The note on coming back from Stripe Checkout rides along the same way, and
+  // on a phone in a browser tab, the hint to install the app.
+  return <><TourHost />{children}<FeedbackButton /><BillingReturn /><InstallHint /></>;
 }
