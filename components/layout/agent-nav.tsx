@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/lib/auth-context";
-import { IconSun, IconMoon, IconUser, IconUsers, IconLogout, IconPlus, IconIndustry, IconClock, IconChart } from "@/components/layout/agxp-icons";
+import { IconSun, IconMoon, IconUser, IconUsers, IconLogout, IconPlus, IconIndustry, IconClock, IconChart, IconMail } from "@/components/layout/agxp-icons";
+import { OPEN_FEEDBACK_EVENT } from "@/components/layout/feedback-button";
 import { industryHue } from "@/lib/industry";
 import { PLACEHOLDER_PROJECT_NAME } from "@/lib/projects";
 import { useLastProject } from "@/lib/last-project";
@@ -316,6 +317,29 @@ export function AgentNav({ started, projectName, projectCategory }: {
         </div>
       </div>
     </header>
+
+    {/* The installed app's bottom tab bar (Android app, home-screen PWA).
+        Hidden everywhere else by the stylesheet; in the app the bar above
+        drops these same places and keeps the brand, theme and account.
+        Placed after the header in the markup and moved to the bottom of the
+        .app column with `order`, so the content shrinks to make room. */}
+    <nav className="app-tabbar" aria-label={t("Main")}>
+      {/* Lit only on the empty start screen: inside a project nothing here is
+          "where you are", and a lit New Task would read as if it were. */}
+      <Link href="/dashboard?new=1" className={`atb-item${pathname === "/dashboard" ? " active" : ""}`}
+        aria-current={pathname === "/dashboard" ? "page" : undefined}>
+        <IconPlus size={20} /><span>{t("New Task")}</span>
+      </Link>
+      {TABS.map(tb => (
+        <Link key={tb.id} href={tb.href} className={`atb-item${tab === tb.id ? " active" : ""}`}
+          aria-current={tab === tb.id ? "page" : undefined}>
+          <tb.icon size={20} /><span>{t(tb.id === "history" ? "History" : "Agents")}</span>
+        </Link>
+      ))}
+      <button type="button" className="atb-item" onClick={() => window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT))}>
+        <IconMail size={20} /><span>{t("Feedback")}</span>
+      </button>
+    </nav>
     </>
   );
 }

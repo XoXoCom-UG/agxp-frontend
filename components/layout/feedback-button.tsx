@@ -15,9 +15,18 @@ import { useT } from "@/lib/language";
  * The tester's way to tell us what is good or broken (sedinta 2026-10-23).
  * A tab on the edge of every signed-in screen; it opens the dialog below.
  */
+/** Dispatched on window by the app's bottom tab bar (agent-nav.tsx), which
+ *  takes the place of the edge tab in the installed app. */
+export const OPEN_FEEDBACK_EVENT = "agxp:open-feedback";
+
 export function FeedbackButton() {
   const t = useT();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_FEEDBACK_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_FEEDBACK_EVENT, onOpen);
+  }, []);
   return (
     <>
       <button className="fb-tab" onClick={() => setOpen(true)} aria-haspopup="dialog">

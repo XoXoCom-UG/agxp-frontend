@@ -62,6 +62,12 @@ export const viewport: Viewport = {
   ],
 };
 
+/** `androidBridge` is what Capacitor's web view injects; display-mode
+ *  standalone is the PWA opened from the home screen. */
+const APP_SHELL_SCRIPT =
+  "try{if(window.androidBridge||window.matchMedia('(display-mode: standalone)').matches)" +
+  "document.documentElement.classList.add('app-shell')}catch(e){}";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${display.variable} ${mono.variable}`}>
@@ -69,6 +75,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           cz-shortcut-listen) inject attributes onto <body> before React
           hydrates — a real mismatch, but not one the app caused or can avoid. */}
       <body suppressHydrationWarning>
+        {/* Before anything is drawn: mark the page as running as an installed
+            app (the Android app in mobile/, or the PWA from the home screen),
+            so the phone layout with the bottom tab bar (agxp-design.css,
+            "APP SHELL") is the first thing painted, not a flash of the web bar. */}
+        <script dangerouslySetInnerHTML={{ __html: APP_SHELL_SCRIPT }} />
         {/* The mascots' shared gradients, once for the whole app. */}
         <MascotDefs />
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>

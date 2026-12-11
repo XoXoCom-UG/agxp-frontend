@@ -3,7 +3,7 @@
   "appName": "AgentiX",
   "webDir": "www",
   "server": {
-    "url": "https://app.agentix-projects.com",
+    "url": "https://app.agentix-projects.com/dashboard",
     "cleartext": false
   },
   "android": {
