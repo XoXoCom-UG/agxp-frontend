@@ -9,6 +9,8 @@ import { CookieBanner } from "@/components/layout/cookie-banner";
 import { StaleBuildRecovery } from "@/components/layout/stale-build-recovery";
 import { MascotDefs } from "@/components/layout/agent-mascot";
 import { TooltipWarmth } from "@/components/layout/tooltip-warmth";
+import { PwaRegister } from "@/components/layout/pwa-register";
+import { NativeAppBridge } from "@/components/layout/native-app-bridge";
 import { SITE_URL } from "@/lib/site-url";
 
 /**
@@ -40,6 +42,9 @@ export const metadata: Metadata = {
   description:
     "Your personal AI consultant. Describe your project once and get tailored consulting methods, drafted at once and sharpened with you.",
   applicationName: "AgentiX Projects",
+  // Installed on an iPhone home screen: open full screen, named "AgentiX".
+  // The manifest (app/manifest.ts) is linked by Next automatically.
+  appleWebApp: { capable: true, title: "AgentiX", statusBarStyle: "black" },
   robots: { index: false, follow: false }, // private app — keep out of search engines
   openGraph: {
     title: "AgentiX Projects · Train your AI project agents",
@@ -68,6 +73,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MascotDefs />
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
           <StaleBuildRecovery />
+          <PwaRegister />
+          <NativeAppBridge />
           <TooltipWarmth />
           {/* Inside the provider: the privacy settings also hold the agent
               memory choice, which belongs to the signed-in account. */}

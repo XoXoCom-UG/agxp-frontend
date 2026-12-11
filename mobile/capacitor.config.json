@@ -1,0 +1,20 @@
+{
+  "appId": "net.xoxocom.agentix",
+  "appName": "AgentiX",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.agentix-projects.com",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#060607"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "auto",
+      "style": "DARK"
+    }
+  }
+}

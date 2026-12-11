@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen: the AgentiX mark on the app's dark background, until the
+     web app has loaded. Replaces Capacitor's default splash images. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/agxpBackground" />
+    <item
+        android:width="160dp"
+        android:height="160dp"
+        android:gravity="center"
+        android:drawable="@drawable/agxp_icon_foreground" />
+</layer-list>

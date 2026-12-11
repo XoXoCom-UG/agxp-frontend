@@ -14,6 +14,8 @@ import { captureBetaKeyFromUrl } from "@/lib/beta-key-handoff";
 import { Turnstile, TURNSTILE_SITE_KEY, type TurnstileHandle } from "@/components/layout/turnstile";
 import { ConsentLink } from "@/components/layout/cookie-banner";
 import { nextFromLocation } from "@/lib/safe-next";
+import { isNativeApp, NativeBrowser } from "@/lib/native-app";
+import { NATIVE_AUTH_CALLBACK } from "@/lib/native-callback";
 import { INVITE_ONLY } from "@/lib/plans";
 import { useT } from "@/lib/language";
 
@@ -223,6 +225,26 @@ export default function LoginPage() {
   async function googleSignIn() {
     setBusy("google");
     setNote(null);
+    // In the Android app Google refuses the web view, so the sign-in runs in a
+    // Custom Tab and comes back through a deep link (lib/native-callback.ts).
+    if (isNativeApp()) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: NATIVE_AUTH_CALLBACK, skipBrowserRedirect: true },
+      });
+      if (error || !data?.url) {
+        setNote({ text: friendlyError(error?.message ?? "", t), ok: false });
+        setBusy(null);
+        return;
+      }
+      // Closed without signing in: give the buttons back.
+      const sub = await NativeBrowser.addListener("browserFinished", () => {
+        setBusy(null);
+        sub.remove();
+      });
+      await NativeBrowser.open({ url: data.url });
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback` },

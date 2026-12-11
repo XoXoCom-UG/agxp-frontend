@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AgentiX</string>
+    <string name="title_activity_main">AgentiX</string>
+    <string name="package_name">net.xoxocom.agentix</string>
+    <string name="custom_url_scheme">net.xoxocom.agentix</string>
+</resources>
