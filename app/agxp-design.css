@@ -10652,7 +10652,6 @@ html.light .sp-panel{ box-shadow:-24px 0 60px -24px rgba(0,0,0,0.22); }
 }
 
 
-/* ======================================================================
 /* =============================================================================
    PAYING (Stripe, 2026-12-09)
 
@@ -10825,7 +10824,8 @@ html.light .ph-view[aria-selected="true"]{ background:#FFFFFF; }
 .wfd-quiet{ margin:0 0 var(--sp-3); display:flex; align-items:center; gap:8px; font-size:var(--text-xs); color:var(--muted-foreground); }
 .wfd-quiet .spinner{ width:11px; height:11px; }
 @media (prefers-reduced-motion:reduce){ .wfd-tools, .wfd-btn{ transition:none; } }
-=======
+
+/* =============================================================================
    APP SHELL — the installed app on a phone (2026-12-11)
 
    `html.app-shell` is set before the first paint (app/layout.tsx) inside the
