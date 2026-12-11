@@ -63,13 +63,15 @@ export const viewport: Viewport = {
 };
 
 /** `androidBridge` is what Capacitor's web view injects; display-mode
- *  standalone is the PWA opened from the home screen. In the app it also
+ *  standalone is the PWA opened from the home screen, and
+ *  `navigator.standalone` is the same on an iPhone ("Add to Home Screen" in
+ *  Safari), for the iOS versions that do not report the display mode. It also
  *  marks `kb-open` while the on-screen keyboard is up: the window is then
  *  well under the tallest it has been at this width (it resizes for the
  *  keyboard), which focus alone cannot tell. */
 const APP_SHELL_SCRIPT = `try{(function(){
 var d=document.documentElement;
-if(!(window.androidBridge||window.matchMedia('(display-mode: standalone)').matches))return;
+if(!(window.androidBridge||navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches))return;
 d.classList.add('app-shell');
 var w=0,tall=0;
 function kb(){var iw=window.innerWidth,ih=window.innerHeight;

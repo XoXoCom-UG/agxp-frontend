@@ -33,6 +33,11 @@ export const DE: Record<string, string> = {
   "Sign out": "Abmelden",
   "Light mode": "Heller Modus",
   "Dark mode": "Dunkler Modus",
+  "Install AgentiX": "AgentiX installieren",
+  "Install": "Installieren",
+  "Tap": "Tippe auf",
+  "Share, then “Add to Home Screen”.": "Teilen, dann „Zum Home-Bildschirm“.",
+  "Use it like an app, from your home screen.": "Nutze es wie eine App, direkt vom Home-Bildschirm.",
   "Legal": "Rechtliches",
 
   // Home

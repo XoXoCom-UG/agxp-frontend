@@ -10667,3 +10667,31 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
 @media (prefers-reduced-motion: reduce){
   html.app-shell .app-sheet, html.app-shell .app-sheet-scrim{ animation:none; }
 }
+
+/* --- Install hint: "Put AgentiX on your home screen" (install-hint.tsx) ---
+   A phone in a browser tab only; the component never mounts the card in the
+   installed app or on a wide screen. */
+.install-hint{
+  position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom, 0px)); z-index:var(--z-popover);
+  display:flex; align-items:center; gap:12px; padding:12px;
+  border-radius:22px; border:1px solid rgba(255,255,255,0.09);
+  background:color-mix(in srgb, var(--card) 80%, transparent);
+  backdrop-filter:blur(26px) saturate(1.8);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.07), 0 18px 40px -16px rgba(0,0,0,0.75);
+  color:var(--foreground); animation:as-up 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+html.light .install-hint{ border-color:rgba(16,24,40,0.08); box-shadow:0 18px 40px -18px rgba(16,24,40,0.35); }
+.install-hint .ih-icon{ display:grid; flex:none; }
+.install-hint .ih-text{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.install-hint .ih-text strong{ font-size:15px; font-weight:600; }
+.install-hint .ih-text span{ font-size:13px; line-height:1.35; color:var(--muted-foreground); }
+.install-hint .ih-inline{ display:inline-block; vertical-align:-2px; color:var(--primary-soft); }
+.install-hint .ih-install{
+  display:inline-flex; align-items:center; gap:6px; flex:none; height:36px; padding:0 14px;
+  border:0; border-radius:18px; background:var(--primary-soft); color:#fff; font:inherit; font-size:14px; font-weight:600;
+}
+.install-hint .ih-close{
+  display:grid; place-items:center; flex:none; width:30px; height:30px; border:0; border-radius:50%;
+  background:color-mix(in srgb, var(--foreground) 8%, transparent); color:var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce){ .install-hint{ animation:none; } }
