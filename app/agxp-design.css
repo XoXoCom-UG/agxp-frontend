@@ -13,10 +13,13 @@
 .app{ display:flex; flex-direction:column;
   color:var(--foreground);
 }
-.app, .app * { box-sizing:border-box; }
-.app button, .app textarea, .app input, .app select{ font-family:inherit; }
-.app button{ cursor:pointer; }
-.app ol, .app ul{ list-style:none; margin:0; padding:0; }
+/* .sp-panel: the slide-over panel is portalled to <body>, outside .app, and
+   takes the same base rules. */
+.app, .app *, .sp-panel, .sp-panel * { box-sizing:border-box; }
+.app button, .app textarea, .app input, .app select,
+.sp-panel button, .sp-panel textarea, .sp-panel input, .sp-panel select{ font-family:inherit; }
+.app button, .sp-panel button{ cursor:pointer; }
+.app ol, .app ul, .sp-panel ol, .sp-panel ul{ list-style:none; margin:0; padding:0; }
 .view-root{ display:flex; flex-direction:column; flex:1; min-height:0; }
 .view-enter{ --rise:6px; animation:rise 220ms var(--ease-out); }
 
@@ -25,7 +28,8 @@
    used to wipe the ring out. An outline is a separate property, so nothing a
    component does to its shadow can hide where the keyboard is. */
 .app a:focus-visible, .app button:focus-visible, .app input:focus-visible, .app textarea:focus-visible,
-.app select:focus-visible, .app [tabindex]:focus-visible{
+.app select:focus-visible, .app [tabindex]:focus-visible,
+.sp-panel a:focus-visible, .sp-panel button:focus-visible, .sp-panel input:focus-visible, .sp-panel [tabindex]:focus-visible{
   outline:2px solid var(--ring); outline-offset:2px;
 }
 
@@ -440,9 +444,9 @@ html.light .chat-input{ box-shadow:0 12px 28px -14px rgba(var(--shadow-rgb),0.30
 /* ---------- PROGRESS BANNER — Consultant-only "context readiness" strip,
    reuses active-method-badge's look with a progress bar underneath. ---------- */
 
-.app ::-webkit-scrollbar{ width:8px; }
-.app ::-webkit-scrollbar-thumb{ background:var(--border-strong); border-radius:var(--radius-sm); }
-.app ::-webkit-scrollbar-track{ background:transparent; }
+.app ::-webkit-scrollbar, .sp-panel ::-webkit-scrollbar{ width:8px; }
+.app ::-webkit-scrollbar-thumb, .sp-panel ::-webkit-scrollbar-thumb{ background:var(--border-strong); border-radius:var(--radius-sm); }
+.app ::-webkit-scrollbar-track, .sp-panel ::-webkit-scrollbar-track{ background:transparent; }
 
 /* =============================================================================
    BLUE TEMPLATE (approved 2026-09-02) — the New Task screen: a narrow Coach
@@ -10341,6 +10345,11 @@ html.light .gen-card{ background:#fff; box-shadow:0 20px 44px -28px rgba(16,24,4
 .cp-gen-list li.is-wait span{ display:block; height:9px; border-radius:5px; background:var(--tint-2); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
 .cp-gen-list li.is-wait span:first-child{ width:52%; }
 .cp-gen-list li.is-wait span:last-child{ width:18%; }
+/* The research agents while they run (2026-12-10): the line pulses until each one is back. */
+.cp-research-s{ flex:none; font-size:var(--text-xs); font-variant-numeric:tabular-nums; color:var(--secondary-foreground); }
+.cp-research li.is-running .cp-research-s{ color:var(--muted-foreground); animation:mpDraftWait 1.4s var(--ease-in-out) infinite alternate; }
+.cp-research li.is-failed .cp-research-s{ color:var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce){ .cp-research li.is-running .cp-research-s{ animation:none; } }
 
 /* Ask Assistant: the selection, quoted above the question. */
 .pb-quote{
@@ -10551,6 +10560,270 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
 .gd-wait > span i:last-child{ width:72%; }
 .gd-failed{ display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; padding:var(--sp-4) 0; }
 .gd-failed p{ margin:0; font-size:var(--text-sm); color:var(--secondary-foreground); }
+
+/* =============================================================================
+   SLIDE-OVER PANEL (Ana, 2026-12-04)
+   Project History and the Agent Dashboard open from the right over the
+   workspace instead of on a page of their own. The workspace stays visible,
+   dimmed, at the left edge, so it is plain where closing takes you.
+   ============================================================================= */
+.sp-overlay{
+  position:fixed; inset:0; z-index:var(--z-overlay);
+  background:rgba(8,8,9,0.5); backdrop-filter:blur(2px);
+  animation:fadeIn 200ms var(--ease-out);
+}
+html.light .sp-overlay{ background:rgba(20,20,24,0.28); }
+.sp-panel{
+  position:absolute; top:8px; right:8px; bottom:8px;
+  /* At most half the window (Ana, 2026-12-04); on a window too small for
+     half to hold a list, a little more, and below 700px the whole screen. */
+  width:max(50vw, min(560px, calc(100vw - 16px)));
+  display:flex; flex-direction:column; overflow:hidden;
+  color:var(--foreground);
+  background:
+    radial-gradient(60% 40% at 100% 0%, color-mix(in srgb, var(--primary-soft) 10%, transparent), transparent 70%),
+    var(--background);
+  border:1px solid var(--border); border-radius:var(--radius-lg);
+  box-shadow:-24px 0 60px -20px rgba(0,0,0,0.5);
+  animation:spIn 320ms var(--ease-out);
+}
+html.light .sp-panel{ box-shadow:-24px 0 60px -24px rgba(0,0,0,0.22); }
+@keyframes spIn{ from{ transform:translateX(calc(100% + 16px)); } }
+@keyframes spOut{ to{ transform:translateX(calc(100% + 16px)); } }
+.sp-overlay.is-closing{ animation:fadeOut 200ms var(--ease-out) forwards; pointer-events:none; }
+.sp-overlay.is-closing > .sp-panel{ animation:spOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+.sp-head{
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3);
+  padding:var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-6);
+}
+.sp-head h2{ margin:0; font-size:var(--text-lg); font-weight:600; letter-spacing:-0.2px; color:var(--foreground); }
+.sp-close{
+  width:32px; height:32px; border-radius:var(--radius-sm); display:flex; align-items:center; justify-content:center;
+  color:var(--muted-foreground); background:transparent; border:none;
+  transition:color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+@media (hover:hover) and (pointer:fine){ .sp-close:hover{ color:var(--foreground); background:var(--card); } }
+.sp-close:active{ transform:scale(0.96); }
+
+.sp-body{ flex:1; min-height:0; display:flex; flex-direction:column; container:sp / inline-size; }
+/* The panel's header carries the title, so the tools take the row alone. */
+.sp-body .ph-head{ justify-content:flex-end; padding-top:0; }
+.sp-agx{ flex:1; min-height:0; display:flex; flex-direction:column; }
+
+/* Half a window is narrower than the pages were drawn for, so the layouts
+   inside follow the panel's width, not the window's: the same steps as the
+   pages' own media queries, measured on the panel. */
+@container sp (max-width:900px){
+  .sp-body .ph{ display:flex; flex-direction:column; overflow-y:auto; gap:var(--sp-3); padding:var(--sp-2) var(--sp-5) var(--sp-5); }
+  .sp-body .ph-side, .sp-body .ph-main{ flex:none; overflow:visible; }
+  .sp-body .ph-main{ display:contents; }
+  .sp-body .ph-head{ order:-1; }
+  .sp-body .ph-main > :not(.ph-head){ order:1; }
+  .sp-body .ph-overview{ display:none; }
+  .sp-body .ph-filters{ padding:var(--sp-3); }
+  .sp-body .ph-filters .ph-eyebrow{ margin:var(--sp-2) 0 6px; }
+  .sp-body .ph-fl{ flex-direction:row; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  .sp-body .ph-f{ width:auto; height:32px; border-radius:var(--radius-pill); padding:0 12px; font-size:var(--text-xs); }
+  .sp-body .ph-tools{ width:100%; }
+  .sp-body .ph-tools .search-box{ flex:1; width:auto; }
+}
+@container sp (max-width:760px){
+  .sp-body .agx-board-grid{ grid-template-columns:1fr; height:auto; }
+  .sp-body .agx-filters{ flex-direction:row; flex-wrap:wrap; }
+  .sp-body .agx-room{ margin-top:0; border-top:none; padding:0; }
+  .sp-body .agx-stats.is-side{ flex-direction:row; }
+  .sp-body .agx-stats.is-side .agx-stat{ flex:1 1 0; }
+  .sp-agx{ padding:0 var(--sp-5) var(--sp-5); }
+}
+@container sp (max-width:640px){
+  .sp-body .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "facts open"; row-gap:4px; }
+  .sp-body .ph-tools .search-box{ flex:1 1 100%; }
+  .sp-body .ph-sort-wrap{ flex:1 1 auto; }
+}
+
+@media (max-width:700px){
+  .sp-panel{ inset:0; width:auto; border:none; border-radius:0; }
+  .sp-head{ padding:var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4); }
+}
+@media (prefers-reduced-motion:reduce){
+  .sp-overlay, .sp-panel{ animation:fadeIn 120ms linear; }
+  .sp-overlay.is-closing, .sp-overlay.is-closing > .sp-panel{ animation:fadeOut 120ms linear forwards; }
+}
+
+
+/* =============================================================================
+   PAYING (Stripe, 2026-12-09)
+
+   The price beside each plan's name, the Upgrade button wherever a limit is
+   met, and the note on coming back from Checkout. */
+
+/* The price, read from Stripe: on the right of the plan's name, in the
+   display face so it reads as the plan's number, not as one more line. */
+.ss-plan-price{
+  margin-left:auto; font-family:var(--font-display); font-size:var(--text-sm); font-weight:600;
+  letter-spacing:-0.02em; color:var(--foreground); font-variant-numeric:tabular-nums;
+}
+.ss-plan:not(.on) .ss-plan-price{ color:var(--secondary-foreground); }
+
+/* A billing button that is opening Stripe is busy, not unavailable: it keeps
+   its full colour and shows the wait in the cursor and the spinner. */
+button[aria-busy="true"]:disabled{ opacity:1; cursor:progress; }
+.upgrade-err{ flex-basis:100%; font-size:var(--text-xs); color:var(--secondary-foreground); }
+
+/* Upgrade inside the "all projects of this month are used" line. */
+.pp-error:has(.pp-upgrade){ flex-wrap:wrap; }
+.pp-error .pp-upgrade{ margin-left:auto; }
+
+
+/* Back from Stripe Checkout. Bottom centre, like a toast: at the top it lay
+   over the account menu, which lives in the .app layer (position:fixed makes
+   that its own stacking context, so no z-index of the menu can lift it over
+   a note outside it). Below dialogs; it rises in. */
+.bill-note{
+  position:fixed; bottom:24px; left:0; right:0; margin-inline:auto; z-index:var(--z-toast);
+  width:min(440px, calc(100vw - 32px));
+  display:flex; align-items:flex-start; gap:var(--sp-3);
+  padding:var(--sp-4); border-radius:var(--radius-md);
+  background:var(--popover); border:1px solid var(--input);
+  box-shadow:0 12px 32px -12px rgba(0,0,0,0.45);
+  --rise:12px;
+  animation:rise 380ms var(--ease-out) backwards;
+}
+.bill-note-mark{
+  flex:none; width:24px; height:24px; border-radius:50%;
+  display:grid; place-items:center;
+  color:var(--primary-foreground); background:var(--primary-grad);
+}
+.bill-note[data-kind="waiting"] .bill-note-mark{ background:none; color:var(--primary-soft); }
+.bill-note-text{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; padding-top:2px; }
+.bill-note-text b{ font-size:var(--text-sm); font-weight:600; }
+.bill-note-text span{ font-size:var(--text-xs); line-height:1.5; color:var(--secondary-foreground); }
+.bill-note-x{
+  flex:none; width:26px; height:26px; margin:-3px -4px 0 0; border:none; border-radius:var(--radius-sm);
+  display:grid; place-items:center; background:none; color:var(--muted-foreground);
+  transition:background-color 140ms ease, color 140ms ease;
+}
+.bill-note-x:hover{ background:var(--tint-3); color:var(--foreground); }
+@media (prefers-reduced-motion:reduce){ .bill-note{ animation:fadeIn 120ms linear; } }
+
+/* =============================================================================
+   PROJECT HISTORY, CLEAN (Ana, 2026-12-10: "mai clean, fara filtre care nu au
+   sens"). One column: a search and Active / Archived on one line, then the
+   list, newest first. Each row is its name, the line under it and when it
+   last moved. Written after the older rules above, which it overrides; the
+   side card, sort and facts rules above are no longer drawn.
+   ============================================================================= */
+.ph{
+  display:flex; flex-direction:column; gap:var(--sp-4);
+  width:100%; max-width:920px; margin-inline:auto; overflow-y:auto;
+  padding:var(--sp-2) var(--sp-6) var(--sp-6);
+}
+.ph-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-4); flex-wrap:wrap; padding-top:var(--sp-2); }
+h1.ph-title{
+  margin:0; font-family:var(--font-display); font-size:clamp(24px, 2.2vw, 30px); font-weight:700;
+  letter-spacing:-0.03em; line-height:1.1; color:var(--foreground);
+}
+.ph-tools{ flex:1 1 420px; display:flex; align-items:center; gap:var(--sp-3); flex-wrap:nowrap; justify-content:flex-end; }
+.ph-tools .search-box{ flex:1 1 auto; width:auto; max-width:440px; }
+
+/* Active / Archived: a two-part switch, the count beside each word. */
+.ph-views{
+  flex:none; display:inline-flex; padding:3px; gap:2px; border-radius:var(--radius-pill);
+  background:rgba(255,255,255,0.045);
+}
+.ph-view{
+  display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 14px; border:none;
+  border-radius:var(--radius-pill); background:transparent;
+  font-size:var(--text-xs); font-weight:500; color:var(--secondary-foreground);
+  transition:background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+.ph-view:hover{ color:var(--foreground); }
+.ph-view[aria-selected="true"]{ background:var(--tint-3); color:var(--foreground); }
+.ph-view:focus-visible{ outline:none; box-shadow:0 0 0 2px color-mix(in srgb, var(--ring) 45%, transparent); }
+.ph-view-n{ font-size:var(--text-3xs); color:var(--muted-foreground); font-variant-numeric:tabular-nums; }
+html.light .ph-views{ background:rgba(0,0,0,0.045); }
+html.light .ph-view[aria-selected="true"]{ background:#FFFFFF; }
+
+.ph-note{ margin:0; padding:0 var(--sp-4); font-size:var(--text-xs); color:var(--muted-foreground); }
+
+.ph .ph-list{ gap:6px; }
+.ph .ph-link{
+  grid-template-columns:minmax(0, 1fr) auto 16px;
+  grid-template-areas:"body when open";
+  column-gap:var(--sp-5); padding:14px var(--sp-4);
+}
+.ph .ph-name{ font-size:15px; }
+.ph-desc{
+  font-size:var(--text-xs); color:var(--muted-foreground); line-height:1.45;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.ph-when{ grid-area:when; font-size:var(--text-xs); color:var(--muted-foreground); white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+/* Narrow (a phone, or the panel at half a window): the search takes the whole
+   line, the switch goes under it, and the time drops under the name. */
+@media (max-width:640px){
+  .ph{ padding:var(--sp-2) var(--sp-4) var(--sp-5); }
+  .ph-tools{ flex-wrap:wrap; justify-content:flex-start; }
+  .ph-tools .search-box{ flex:1 1 100%; max-width:none; }
+  .ph .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "when open"; row-gap:4px; }
+  .ph-when{ justify-self:start; }
+}
+.sp-body .ph{ max-width:none; padding:var(--sp-2) var(--sp-5) var(--sp-5); }
+/* The panel keeps the time on the right down to a narrow panel: the old
+   640px step above is for the four-column row, not this one. */
+.sp-body .ph .ph-link{ grid-template-columns:minmax(0, 1fr) auto 16px; grid-template-areas:"body when open"; row-gap:0; }
+.sp-body .ph-when{ justify-self:end; }
+@container sp (max-width:460px){
+  .sp-body .ph-tools{ flex-wrap:wrap; justify-content:flex-start; }
+  .sp-body .ph-tools .search-box{ flex:1 1 100%; max-width:none; }
+  .sp-body .ph .ph-link{ grid-template-columns:minmax(0, 1fr) 16px; grid-template-areas:"body open" "when open"; row-gap:4px; }
+  .sp-body .ph-when{ justify-self:start; }
+}
+
+/* A workflow project's document (2026-12-11): the methods' results are the
+   page. Beside each, two quiet icon buttons and, when preliminary, one small
+   amber dot — faint until the pointer is over the method, always shown on touch. */
+.wfd-m{ position:relative; }
+.wfd-m .doc-body > h2:first-child, .wfd-m .doc-body > .md-h2:first-child{ padding-right:88px; }
+.wfd-tools{
+  position:absolute; top:calc(var(--sp-4) - 3px); right:0; z-index:1;
+  display:flex; align-items:center; gap:2px;
+  opacity:.38; transition:opacity 160ms var(--ease-out);
+}
+.wfd-m:hover .wfd-tools, .wfd-tools:focus-within, .wfd-m.is-running .wfd-tools{ opacity:1; }
+@media (hover:none){ .wfd-tools{ opacity:1; } }
+.wfd-tools .spinner{ width:11px; height:11px; margin:0 6px; }
+.wfd-btn{
+  display:inline-grid; place-items:center; width:26px; height:26px; padding:0;
+  border:none; border-radius:7px; background:none; cursor:pointer; color:var(--muted-foreground);
+  transition:background 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.wfd-btn:disabled{ opacity:.4; cursor:default; }
+.wfd-btn:focus-visible{ outline:2px solid var(--ring, var(--acc)); outline-offset:1px; }
+@media (hover:hover) and (pointer:fine){ .wfd-btn:hover:not(:disabled){ background:var(--tint-1); color:var(--foreground); } }
+.wfd-dot{ width:7px; height:7px; margin:0 7px; border-radius:50%; background:#d4a017; cursor:help; flex:none; }
+.wfd-dot:focus-visible{ outline:2px solid var(--ring, var(--acc)); outline-offset:3px; }
+.wfd-open{
+  margin:var(--sp-2) 0 0; font-size:11px; line-height:1.5; color:var(--muted-foreground);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.wfd-err{ margin:var(--sp-2) 0 0; font-size:11px; line-height:1.5; color:var(--destructive); }
+.wfd-m.is-empty{ padding:var(--sp-4) 0 0; }
+.wfd-head{ display:flex; align-items:center; gap:var(--sp-3); min-width:0; }
+.wfd-name{ font-size:var(--text-sm); font-weight:600; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wfd-state{ display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted-foreground); white-space:nowrap; }
+.wfd-state .spinner{ width:10px; height:10px; }
+.wfd-m.is-empty .gd-wait{ padding:var(--sp-2) 0 0; }
+.wfd-text-btn{
+  margin-left:auto; padding:2px 6px; border:none; border-radius:6px; background:none; cursor:pointer;
+  font-size:11px; font-weight:500; color:var(--foreground); text-decoration:underline; text-underline-offset:2px;
+}
+@media (hover:hover) and (pointer:fine){ .wfd-text-btn:hover{ background:var(--tint-1); } }
+.wfd-plan{ padding:var(--sp-3) 0; }
+.wfd-quiet{ margin:0 0 var(--sp-3); display:flex; align-items:center; gap:8px; font-size:var(--text-xs); color:var(--muted-foreground); }
+.wfd-quiet .spinner{ width:11px; height:11px; }
+@media (prefers-reduced-motion:reduce){ .wfd-tools, .wfd-btn{ transition:none; } }
 
 /* =============================================================================
    APP SHELL — the installed app on a phone (2026-12-11)

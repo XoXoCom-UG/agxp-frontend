@@ -174,45 +174,20 @@ export async function createAgent(input: {
   tagline?: string;
   methodIds: string[];
 }): Promise<Agent> {
-  // Every agent is the user's own, and what a plan allows is a number of
-  // TYPES and a number of agents per type. This is the clear message; the
-  // database trigger from migration 0014 is what actually enforces it.
-  //
-  // The plan, the count of this type and the session go out together. They
-  // used to go one after another — the plan as four queries in a row, then
-  // every agent with all its methods just to count one type, then the auth
-  // server — and Create sat on its spinner for all of it.
+  // Every agent is the user's own. What a plan limits is which TYPES it shows
+  // (agentTypes); how many consultants there are follows from the projects a
+  // month (one consultant per project, lib/plans.ts), which is counted where
+  // the project is made, not here. The plan and the session go out together.
   const supabase = createClient();
-  let mineQuery = supabase.from("agents").select("id", { count: "exact", head: true })
-    .eq("type", input.type).is("archived_at", null);
-  mineQuery = input.tagline ? mineQuery.eq("tagline", input.tagline) : mineQuery.is("tagline", null);
-  // Consultants count against the plan's total as well (the Assistant does not).
-  const totalQuery = supabase.from("agents").select("id", { count: "exact", head: true })
-    .eq("type", "consultant").is("archived_at", null);
-  const [{ plan }, { count: mine, error: countErr }, { count: total }, { data: sessionData }] = await Promise.all([
+  const [{ plan }, { data: sessionData }] = await Promise.all([
     loadEntitlement(),
-    mineQuery,
-    input.type === "consultant" ? totalQuery : Promise.resolve({ count: 0 }),
     supabase.auth.getSession(),
   ]);
-  if (countErr) throw countErr;
-  if (input.type === "consultant" && (total ?? 0) >= plan.maxAgents) {
-    throw new QuotaError(
-      `The ${plan.label} plan covers ${plan.maxAgents} ${plan.maxAgents === 1 ? "consultant" : "consultants"}. ` +
-      `Archive one to free the place${plan.id === "free" ? ", or move to a bigger plan" : ""}.`,
-    );
-  }
   const types = typesFor(input.type, plan);
   if (input.tagline && !types.some(t => t.sub === input.tagline)) {
     throw new QuotaError(
       `The ${plan.label} plan covers ${plan.agentTypes} type of ${input.type} per role. ` +
       `A bigger plan opens the other types.`,
-    );
-  }
-  if ((mine ?? 0) >= plan.agentsPerType) {
-    throw new QuotaError(
-      `You already have ${mine} of this type, which is what the ${plan.label} plan allows. ` +
-      `Archive one to free the place${plan.id === "free" ? ", or move to a bigger plan" : ""}.`,
     );
   }
 

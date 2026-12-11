@@ -1,7 +1,7 @@
 import "server-only";
 import { serviceClient } from "@/lib/server-db";
 import { PLANS, DEFAULT_PLAN, INVITE_ONLY, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, CONVERSATION_LIMIT_MESSAGE, planFor, periodStart, type Plan, type LimitHit } from "@/lib/plans";
-import { costMicroUsd, usd, type UsageTokens } from "@/lib/cost";
+import { usageMicroUsd, usd, type UsageTokens } from "@/lib/cost";
 
 /**
  * entitlement-server.ts — what this user is allowed, and what they have spent.
@@ -188,7 +188,9 @@ export type SpentTokens = UsageTokens;
  * because there are two panels, and a user may well type into both; one
  * title, which only ever runs once per project.
  */
-const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1 };
+// plan and method: the background jobs of a project (migration 0040). Three
+// modules write at once per account; the plan is one call at a time.
+const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1, plan: 1, method: 3 };
 
 /**
  * How long a lease outlives a server that died mid-stream. Just above the chat
@@ -198,7 +200,8 @@ const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1 };
  */
 const LEASE_TTL_SECONDS = 6 * 60;
 
-export type AiCallKind = "chat" | "title";
+/** 'plan' and 'method' need migration 0040. */
+export type AiCallKind = "chat" | "title" | "plan" | "method";
 
 /** A model call that has been admitted and must be settled exactly once. */
 export interface AiLease {
@@ -309,7 +312,7 @@ export async function settleAiCall(lease: AiLease, t: SpentTokens): Promise<void
     p_out: t.output,
     p_cache_read: t.cacheRead,
     p_cache_write: t.cacheWrite,
-    p_cost: costMicroUsd(t),
+    p_cost: usageMicroUsd(t),
   });
   if (error) console.error("[usage] could not record:", error.message);
 }

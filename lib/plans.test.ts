@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, planFor, storedPlan, periodStart, projectsLabel, agentsLabel, EVERYONE_IS_MAX, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, upgradeTarget, isPaidPlan } from "./plans.ts";
+import { readFileSync } from "node:fs";
+import { PLANS, planFor, storedPlan, periodStart, projectsLabel, EVERYONE_IS_MAX, MONTHLY_BUDGET_USD, FREE_POOL_BUDGET_USD, upgradeTarget, isPaidPlan } from "./plans.ts";
 
 test("an unknown or missing plan falls back to free, never to a better one", () => {
   assert.equal(storedPlan(undefined).id, "free");
@@ -41,10 +42,9 @@ test("the window is computed in UTC, so a late-evening user keeps their allowanc
 test("free is cheap by depth, not only by count", () => {
   const free = PLANS.free;
   // Cost grows with the square of the conversation, so the station cap is
-  // what actually makes the tier affordable — three projects at full depth
-  // would cost roughly four times three capped ones.
+  // what actually makes the tier affordable.
   assert.equal(free.stations, 3);
-  assert.equal(free.projects, 3);
+  assert.equal(free.projects, 1);
   // Monthly since the meeting of 2026-10-16 — three a week was too generous.
   assert.equal(free.period, "month");
 });
@@ -58,11 +58,11 @@ test("the free tier shows peer reading once, and never nudges", () => {
   assert.equal(PLANS.mid.nudges, true);
 });
 
-test("unlimited is a label, not an absent ceiling", () => {
-  assert.equal(projectsLabel(PLANS.max), "Unlimited");
-  assert.equal(projectsLabel(PLANS.mid), "15");
+test("every plan counts its projects and has a cost ceiling behind them", () => {
+  assert.equal(projectsLabel(PLANS.max), "15");
+  assert.equal(projectsLabel(PLANS.mid), "4");
   // With a quadratic cost curve, one runaway conversation can cost more than
-  // a subscription. "Unlimited" always has a real number behind it.
+  // a subscription, so each plan also has a real ceiling in money.
   assert.ok(PLANS.max.costCeilingUsd > 0 && Number.isFinite(PLANS.max.costCeilingUsd));
   assert.ok(PLANS.max.costCeilingUsd > PLANS.mid.costCeilingUsd);
   assert.ok(PLANS.mid.costCeilingUsd > PLANS.free.costCeilingUsd);
@@ -74,20 +74,9 @@ test("the monthly budget is a real number, and no single account can reach it", 
   for (const p of Object.values(PLANS)) assert.ok(p.costCeilingUsd < MONTHLY_BUDGET_USD);
 });
 
-test("agents are limited by type, not by a pool shared across projects", () => {
-  // Free: one type of Consultant, one type of Coach, one agent of each.
+test("free shows one consultant type, the paid plans all of them", () => {
   assert.equal(PLANS.free.agentTypes, 1);
-  assert.equal(PLANS.free.agentsPerType, 1);
-  // Paid: every type, four of each (Patryk, 2026-09-30).
-  for (const p of [PLANS.mid, PLANS.max]) {
-    assert.equal(p.agentTypes, null);
-    assert.equal(p.agentsPerType, 4);
-  }
-});
-
-test("agentsLabel says it in words", () => {
-  assert.equal(agentsLabel(PLANS.free), "1 consultant");
-  assert.equal(agentsLabel(PLANS.mid), "up to 5 consultants");
+  for (const p of [PLANS.mid, PLANS.max]) assert.equal(p.agentTypes, null);
 });
 
 test("while everyone is on Max, an invited account is Max whatever its row holds", () => {
@@ -104,10 +93,21 @@ test("free accounts share a pool smaller than the whole budget", () => {
   assert.ok(FREE_POOL_BUDGET_USD > 0 && FREE_POOL_BUDGET_USD < MONTHLY_BUDGET_USD);
 });
 
-test("one agent on free, five on the paid plans (meeting 2026-11-20)", () => {
-  assert.equal(PLANS.free.maxAgents, 1);
-  assert.equal(PLANS.mid.maxAgents, 5);
-  assert.equal(PLANS.max.maxAgents, 5);
+test("projects are counted per month: 1 / 4 / 15 (meeting 2026-12-04, Ana 2026-12-10)", () => {
+  assert.equal(PLANS.free.projects, 1);
+  assert.equal(PLANS.mid.projects, 4);
+  assert.equal(PLANS.max.projects, 15);
+  for (const p of Object.values(PLANS)) assert.equal(p.period, "month");
+});
+
+test("the database's copy of the monthly projects matches (migration 0038)", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0038_projects_per_month.sql", import.meta.url), "utf8");
+  for (const p of Object.values(PLANS)) {
+    const row = new RegExp(`projects\\s*=\\s*(\\d+),\\s*period\\s*=\\s*'(\\w+)'\\s+where plan = '${p.id}'`).exec(sql);
+    assert.ok(row, `no row for ${p.id}`);
+    assert.equal(Number(row[1]), p.projects, `${p.id} projects`);
+    assert.equal(row[2], p.period, `${p.id} period`);
+  }
 });
 
 test("one conversation can never cost more than the account's month", () => {

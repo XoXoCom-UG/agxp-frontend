@@ -7,7 +7,7 @@ import type { FeedbackRow } from "@/lib/team-feedback";
 import { SEVERITIES, SEVERITY_LABEL, type Severity } from "@/lib/feedback-triage";
 import { rate as ratio, type MemoryAudit } from "@/lib/memory-audit";
 import { callDev, type AdminState, type BetaKey, type ConfigFinding } from "@/lib/team-admin";
-import { PLANS, agentsLabel, projectsLabel, type PlanId } from "@/lib/plans";
+import { PLANS, projectsLabel, type PlanId } from "@/lib/plans";
 import type { Loaded } from "@/lib/use-load";
 import {
   IconAlert, IconArrow, IconCheck, IconCopy, IconMail, IconPlus, IconRefresh, IconSpark,
@@ -198,7 +198,7 @@ export function PlanPanel({ current, onChanged }: { current: PlanId; onChanged: 
         ))}
       </div>
       <p className="td-plan-now">
-        <b>{p.label}</b> · {projectsLabel(p)} {p.projects >= 1000 ? "projects" : `projects per ${p.period}`} · {agentsLabel(p)}
+        <b>{p.label}</b> · {projectsLabel(p)} {p.projects >= 1000 ? "projects" : `projects per ${p.period}`}
       </p>
       <p className="td-hint">
         The database checks the team flag again on every switch — the buttons being hidden is not what stops anyone else.

@@ -18,8 +18,13 @@ import { readAccent, applyAccent } from "@/lib/accent";
 import { readAppearance, applyAppearance } from "@/lib/appearance";
 import { readLang, applyLang, useT } from "@/lib/language";
 import { useEntitlement } from "@/lib/entitlement";
+import { SidePanel } from "@/components/layout/side-panel";
+import { ProjectHistory } from "@/components/layout/project-history";
+import { AgentDashboard } from "@/components/layout/agent-dashboard-view";
 
 type Tab = "newtask" | "history" | "agents" | "team";
+/** The two places that open in a panel over the workspace (Ana, 2026-12-04). */
+type PanelName = "history" | "agents";
 
 function activeTab(pathname: string): Tab {
   if (pathname.startsWith("/dashboard/history")) return "history";
@@ -34,7 +39,7 @@ function activeTab(pathname: string): Tab {
  *  them — it is the workspace itself, so it sits with the brand on the left
  *  (Ana, 2026-09-28 mockup) instead of in this group. Each carries an icon:
  *  a bar is easier to scan by shape than by reading four words twice. */
-const TABS: { id: Tab; href: string; label: string; icon: typeof IconClock }[] = [
+const TABS: { id: PanelName; href: string; label: string; icon: typeof IconClock }[] = [
   { id: "history", href: "/dashboard/history", label: "Project History", icon: IconClock },
   { id: "agents", href: "/dashboard/agents", label: "Agent Dashboard", icon: IconChart },
 ];
@@ -94,6 +99,8 @@ export function AgentNav({ started, projectName, projectCategory }: {
   const { canSwitch } = useEntitlement();
   const [popover, setPopover] = useState<PopoverName>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Project History or the Agent Dashboard, slid in from the right. */
+  const [panel, setPanel] = useState<PanelName | null>(null);
   /** The app's Profile sheet (tab bar, installed app only). */
   const [profileOpen, setProfileOpen] = useState(false);
   const initials = (profileName || user?.email || "U").slice(0, 2).toUpperCase();
@@ -238,19 +245,33 @@ export function AgentNav({ started, projectName, projectCategory }: {
       </div>
 
       <div className="nb-right">
-        {/* Links, not buttons: they are places, so they open in a new tab,
-            show their address on hover and announce which one you are on. */}
+        {/* A click opens the place in a panel from the right, over the
+            workspace, instead of leaving it (Ana, 2026-12-04). They stay
+            links underneath, so Cmd/Ctrl-click or a middle click still opens
+            the page in a new tab, and hover still shows the address. */}
         <nav className="nb-tabs" aria-label={t("Main")}>
-          {TABS.map((tb, i) => (
-            <Fragment key={tb.id}>
-              {i > 0 && <span className="nb-rule" aria-hidden="true" />}
-              <Link href={tb.href} data-tour={tb.id}
-                className={`nb-item${tab === tb.id ? " active" : ""}`}
-                aria-current={tab === tb.id ? "page" : undefined}>
-                <tb.icon size={15} />{t(tb.label)}
-              </Link>
-            </Fragment>
-          ))}
+          {TABS.map((tb, i) => {
+            const here = tab === tb.id;
+            const open = panel === tb.id;
+            return (
+              <Fragment key={tb.id}>
+                {i > 0 && <span className="nb-rule" aria-hidden="true" />}
+                <Link href={tb.href} data-tour={tb.id}
+                  className={`nb-item${here || open ? " active" : ""}`}
+                  aria-current={here ? "page" : undefined}
+                  aria-haspopup={here ? undefined : "dialog"}
+                  aria-expanded={here ? undefined : open}
+                  onClick={e => {
+                    if (here || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    setPopover(null);
+                    setPanel(tb.id);
+                  }}>
+                  <tb.icon size={15} />{t(tb.label)}
+                </Link>
+              </Fragment>
+            );
+          })}
         </nav>
 
         <span className="nb-rule" aria-hidden="true" />
@@ -320,6 +341,21 @@ export function AgentNav({ started, projectName, projectCategory }: {
         </div>
       </div>
     </header>
+    {panel === "history" && (
+      <SidePanel title={t("Project History")} onClose={() => setPanel(null)}>
+        {close => <ProjectHistory inPanel onLeave={close} />}
+      </SidePanel>
+    )}
+    {panel === "agents" && (
+      <SidePanel title={t("Agent Dashboard")} onClose={() => setPanel(null)}>
+        {close => (
+          <div className="agx-main sp-agx">
+            <h2 className="visually-hidden">{t("Your AI team")}</h2>
+            <AgentDashboard onLeave={close} />
+          </div>
+        )}
+      </SidePanel>
+    )}
 
     {/* The installed app's tab bar (Android app, home-screen PWA): a floating
         glass bar at the bottom, the only chrome the app shows — the bar above

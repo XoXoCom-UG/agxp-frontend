@@ -454,11 +454,14 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
       stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip, convo.methods, convo.refinedCount]);
 
   const busy = sending || !!leavingId;
+  // The second agent is the Assistant, whatever type it was created from
+  // (Ana, 2026-12-11: "sa fie doar assistant ca nu mai e coach").
+  const shownAgent = role === "coach" ? { ...agent, name: tr("Assistant") } : agent;
 
   return (
     <section ref={panelRef} className={`panel ${role}${idle ? " is-idle" : ""}${unread ? " has-unread" : ""}${topRow ? " has-top" : ""}`}>
       <ChatHead
-        role={role} agent={agent} deliverable={deliverable}
+        role={role} agent={shownAgent} deliverable={deliverable}
         mascot={{ orb: mascot.orb, mood: mascot.mood, lookAt: mascot.lookAt }}
         attentive={attentive} stuck={stuck} headExtra={headExtra} hideRail={hideRail} topRow={topRow}
         unread={unread} sending={sending} totalProjects={totalProjects}
@@ -508,7 +511,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
         {entries.map((entry, i) => (
           <ChatMessage key={entry.m.id} entry={entry}
-            agentName={agent.name} docTitle={DOCUMENT_NAME}
+            agentName={shownAgent.name} docTitle={DOCUMENT_NAME}
             isNew={i >= chat.historyCount && !chat.streamedIds.has(entry.m.id)}
             isLeaving={entry.m.id === leavingId}
             isLast={i === lastAssistantIdx}
@@ -522,7 +525,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
         ))}
 
         {sending && (
-          <ChatStreaming streamText={streamText} agentName={agent.name}
+          <ChatStreaming streamText={streamText} agentName={shownAgent.name}
             docTitle={DOCUMENT_NAME} waitingLong={chat.waitingLong} />
         )}
       </div>

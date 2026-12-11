@@ -4,7 +4,8 @@ import type { AgentType } from "@/lib/agents";
 import { worthNaming, firstMessageName } from "@/lib/project-title";
 import { removeProjectFolder } from "@/lib/project-files";
 
-export type ProjectStatus = "Not Started" | "In Progress" | "Completed" | "Archived";
+/** "Planning": started through the workflow (migration 0040), until its plan exists. */
+export type ProjectStatus = "Not Started" | "Planning" | "In Progress" | "Completed" | "Archived";
 
 export interface ActivityEntry {
   t: string; // what happened

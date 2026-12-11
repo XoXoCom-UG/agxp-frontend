@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { Entry } from "@/lib/conversation-state";
 import { errorText } from "@/lib/conversation-state";
@@ -11,9 +11,8 @@ import { ThinkingOrb } from "@/components/layout/thinking-orb";
 import { MessageActions } from "@/components/layout/message-actions";
 import { IconArrow, IconCheck, IconDoc, IconRefresh } from "@/components/layout/agxp-icons";
 import { useT } from "@/lib/language";
-import { CONVERSATION_LIMIT_MESSAGE, upgradeTarget, PLANS } from "@/lib/plans";
-import { useEntitlement } from "@/lib/entitlement";
-import { startCheckout } from "@/lib/billing";
+import { CONVERSATION_LIMIT_MESSAGE } from "@/lib/plans";
+import { UpgradeButton } from "@/components/layout/upgrade-button";
 
 /**
  * The two ways on when a conversation has reached its plan's ceiling: a new
@@ -23,26 +22,11 @@ import { startCheckout } from "@/lib/billing";
 function ConversationLimitActions() {
   const tr = useT();
   const router = useRouter();
-  const { plan } = useEntitlement();
-  const next = upgradeTarget(plan.id);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   return (
-    <>
-      <div className="me-actions">
-        <button className="me-retry" onClick={() => router.push("/dashboard?new=1")}>{tr("Start a new project")}</button>
-        {next && (
-          <button className="me-retry" disabled={busy} onClick={() => {
-            setBusy(true);
-            setErr(null);
-            startCheckout(next).catch((e: Error) => { setErr(e.message); setBusy(false); });
-          }}>
-            {tr("Upgrade to {plan}", { plan: PLANS[next].label })}
-          </button>
-        )}
-      </div>
-      {err && <div className="me-detail">{err}</div>}
-    </>
+    <div className="me-actions">
+      <button className="me-retry" onClick={() => router.push("/dashboard?new=1")}>{tr("Start a new project")}</button>
+      <UpgradeButton className="me-retry" />
+    </div>
   );
 }
 

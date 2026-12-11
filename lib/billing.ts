@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase";
+import type { PlanPrices } from "@/lib/price-format";
 
 /**
  * billing.ts — the browser's two doors to Stripe. Both ask the server for a
@@ -47,4 +48,15 @@ export async function readBilling(): Promise<{ status: string | null; plan: stri
     .eq("user_id", uid)
     .maybeSingle();
   return error ? null : data;
+}
+
+/** What Mid and Max cost, as Stripe says (app/api/billing/prices). One read
+ *  per visit; {} when Stripe isn't set up or can't be reached, and the plan
+ *  cards then show no price rather than a wrong one. */
+let prices: Promise<PlanPrices> | null = null;
+export function readPrices(): Promise<PlanPrices> {
+  prices ??= fetch("/api/billing/prices")
+    .then(r => (r.ok ? r.json() : {}) as Promise<PlanPrices>)
+    .catch(() => { prices = null; return {}; });
+  return prices;
 }

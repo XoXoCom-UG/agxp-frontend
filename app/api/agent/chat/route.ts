@@ -4,7 +4,10 @@ import { caller } from "@/lib/caller-id";
 import { memoryAllowed } from "@/lib/memory-pref";
 import type { AgentType } from "@/lib/agents";
 import { DELIVERABLES, isDeliverableCommand } from "@/lib/deliverables";
-import { systemPrompt, peerPrompt } from "@/lib/agent-prompt";
+import { systemPrompt, peerPrompt, dynamicSystemPrompt, documentPrompt } from "@/lib/agent-prompt";
+import { consultantFor, enqueueMethodRun, kickRunner, projectDocument } from "@/lib/workflow-server";
+import { runnableRuns } from "@/lib/dynamic-consultant";
+import { parseMarkers } from "@/lib/message-markers";
 import { withAttachments } from "@/lib/message-files";
 import { peerTranscript, isReadAlongCommand, isReviewCommand, type PeerContext } from "@/lib/peer-context";
 import { replyLanguage, languagePrompt, languageNote, typedByUser } from "@/lib/reply-language";
@@ -153,17 +156,33 @@ export async function POST(req: NextRequest) {
   // Streamed, not awaited whole: the answer used to appear after 15-20 seconds
   // of "is thinking...", which is the single biggest reason the app felt slow.
   // The body is plain text — the client appends every chunk as it lands.
-  const sys = systemPrompt(
+  const agentName = cleanLabel(body.agentName, AGENT_NAME_MAX) || "dein Agent";
+  // Lernnotizen switched off on the account: none reach the prompt, whatever
+  // the browser sends (the privacy settings, lib/memory-pref.ts).
+  const memory = memoryAllowed(me?.meta) ? cleanMemory(body.memory) : [];
+  /*
+   * A project started through the workflow (2026-12-11) has the dynamic
+   * consultant: no type, its own plan, every method's real status — so it can
+   * say what is done and what is still running. Older projects keep the typed
+   * prompt. The project is the caller's: loadConversation read it under their token.
+   */
+  const [dynamic, document] = await Promise.all([
+    body.agentType === "consultant" ? consultantFor(body.projectId, agentName) : Promise.resolve(null),
+    // Both agents read the document the person sees beside the chat, so a
+    // question about one of its sentences gets an answer (Ana, 2026-12-11).
+    projectDocument(body.projectId).catch(err => { console.error("[agent/chat] document not read:", err); return []; }),
+  ]);
+  const sys = dynamic
+    ? dynamicSystemPrompt(dynamic, memory, body.experience)
+    : systemPrompt(
       body.agentType,
-      cleanLabel(body.agentName, AGENT_NAME_MAX) || "dein Agent",
-      // Lernnotizen switched off on the account: none reach the prompt, whatever
-      // the browser sends (the privacy settings, lib/memory-pref.ts).
-      memoryAllowed(me?.meta) ? cleanMemory(body.memory) : [],
+      agentName,
+      memory,
       body.experience,
       allowance.plan.stations,
       // Only a known id is passed on; the rest falls back to the role's default.
       cleanKind(body.agentKind),
-  );
+    );
 
   /*
    * Prompt caching. A cache read costs a tenth of a fresh input token, and
@@ -210,9 +229,10 @@ export async function POST(req: NextRequest) {
    * the caller's own token so a forged path reaches nothing.
    */
   const resolved: Anthropic.MessageParam[] = await withAttachments(messages, bearer, userId);
-  // Breakpoint on the history, then the per-turn extras behind it. The peer
-  // text comes first and the language note stays last, the last thing read.
-  const msgs = layoutMessages(resolved, [peerPrompt(body.agentType, peer), languageNote(lang)]);
+  // Breakpoint on the history, then the per-turn extras behind it: the
+  // project's document, the peer text, and the language note last, the last
+  // thing read. The document changes as methods finish, so it is never cached.
+  const msgs = layoutMessages(resolved, [documentPrompt(document), peerPrompt(body.agentType, peer), languageNote(lang)]);
 
   /*
    * The call is admitted here, after the request is fully built and before a
@@ -260,6 +280,7 @@ export async function POST(req: NextRequest) {
   const replyId = crypto.randomUUID();
   const projectId = body.projectId;
   const column = body.agentType;
+  const origin = req.nextUrl.origin;
   let cancelled = false;
   // Settling runs after the stream has closed, and a serverless function may
   // be frozen the moment its response ends: the settle was then lost, the
@@ -340,6 +361,15 @@ export async function POST(req: NextRequest) {
         if (reply.trim()) await saveReply(replyId, projectId, column, reply);
 
         try { controller.close(); } catch { /* already cancelled */ }
+        // The modules the consultant asked for ([[RUN: id]]): queued as jobs,
+        // once per reply (the reply id is the key), checked against the registry.
+        if (dynamic && !cancelled && reply.trim()) {
+          const runs = runnableRuns(parseMarkers(reply).runs, dynamic);
+          const queued = await Promise.all(runs.map(methodId => enqueueMethodRun({
+            projectId, owner: userId, methodId, key: replyId, source: "conversation", reason: "Requested in the conversation.",
+          }).catch(() => false)));
+          if (queued.some(Boolean)) await kickRunner(origin);
+        }
 
         // What the request cost. Deliberately after close(): the user already
         // has their answer, so metering must not be able to delay or break it.

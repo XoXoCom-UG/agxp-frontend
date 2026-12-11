@@ -3,7 +3,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { callerId } from "@/lib/caller-id";
 import { ipGate } from "@/lib/ip-gate";
 import { allowanceFor, blocked, beginAiCall, settleAiCall, takeRateSlot, type SpentTokens } from "@/lib/entitlement-server";
-import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
+import { addCall, estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
 import { stripMarkerSyntax } from "@/lib/chat-input";
 import { typesFor } from "@/lib/agent-types";
 import { startSystemPrompt, parseStartReply, FALLBACK_KIND } from "@/lib/start-plan";
@@ -83,10 +83,10 @@ export async function POST(req: NextRequest) {
         });
         const text = res.content.map(b => (b.type === "text" ? b.text : "")).join("");
         const u = res.usage;
-        spent.input += u.input_tokens ?? 0;
-        spent.output += u.output_tokens ?? 0;
-        spent.cacheRead += u.cache_read_input_tokens ?? 0;
-        spent.cacheWrite += u.cache_creation_input_tokens ?? 0;
+        addCall(spent, {
+          input: u.input_tokens ?? 0, output: u.output_tokens ?? 0,
+          cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0,
+        }, res.model || model);
 
         const plan = parseStartReply(text, types);
         if (plan) return NextResponse.json(plan);
