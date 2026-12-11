@@ -31,6 +31,8 @@ export const DE: Record<string, string> = {
   "Profile & settings": "Profil & Einstellungen",
   "Team dashboard": "Team-Dashboard",
   "Sign out": "Abmelden",
+  "Light mode": "Heller Modus",
+  "Dark mode": "Dunkler Modus",
   "Legal": "Rechtliches",
 
   // Home

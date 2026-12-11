@@ -94,6 +94,9 @@ export function AgentNav({ started, projectName, projectCategory }: {
   const { canSwitch } = useEntitlement();
   const [popover, setPopover] = useState<PopoverName>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The app's Profile sheet (tab bar, installed app only). */
+  const [profileOpen, setProfileOpen] = useState(false);
+  const initials = (profileName || user?.email || "U").slice(0, 2).toUpperCase();
   const isApple = useIsApple();
   const t = useT();
   const menuId = useId();
@@ -273,7 +276,7 @@ export function AgentNav({ started, projectName, projectCategory }: {
               aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined}
               onKeyDown={onTriggerKey}
               onClick={e => { e.stopPropagation(); toggle("avatar"); }}>
-              {(profileName || user?.email || "U").slice(0, 2).toUpperCase()}
+              {initials}
             </button>
 
             {avatarPhase !== "closed" && (
@@ -318,9 +321,9 @@ export function AgentNav({ started, projectName, projectCategory }: {
       </div>
     </header>
 
-    {/* The installed app's bottom tab bar (Android app, home-screen PWA).
-        Hidden everywhere else by the stylesheet; in the app the bar above
-        drops these same places and keeps the brand, theme and account.
+    {/* The installed app's tab bar (Android app, home-screen PWA): a floating
+        glass bar at the bottom, the only chrome the app shows — the bar above
+        is reduced to the mark. Hidden everywhere else by the stylesheet.
         Placed after the header in the markup and moved to the bottom of the
         .app column with `order`, so the content shrinks to make room. */}
     <nav className="app-tabbar" aria-label={t("Main")}>
@@ -328,18 +331,90 @@ export function AgentNav({ started, projectName, projectCategory }: {
           "where you are", and a lit New Task would read as if it were. */}
       <Link href="/dashboard?new=1" className={`atb-item${pathname === "/dashboard" ? " active" : ""}`}
         aria-current={pathname === "/dashboard" ? "page" : undefined}>
-        <IconPlus size={20} /><span>{t("New Task")}</span>
+        <IconPlus size={22} /><span>{t("New Task")}</span>
       </Link>
       {TABS.map(tb => (
         <Link key={tb.id} href={tb.href} className={`atb-item${tab === tb.id ? " active" : ""}`}
           aria-current={tab === tb.id ? "page" : undefined}>
-          <tb.icon size={20} /><span>{t(tb.id === "history" ? "History" : "Agents")}</span>
+          <tb.icon size={22} /><span>{t(tb.id === "history" ? "History" : "Agents")}</span>
         </Link>
       ))}
-      <button type="button" className="atb-item" onClick={() => window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT))}>
-        <IconMail size={20} /><span>{t("Feedback")}</span>
+      <button type="button" className={`atb-item${profileOpen || tab === "team" ? " active" : ""}`}
+        aria-haspopup="dialog" aria-expanded={profileOpen} onClick={() => setProfileOpen(true)}>
+        <span className="atb-avatar" aria-hidden="true">{initials}</span><span>{t("Profile")}</span>
       </button>
     </nav>
+
+    {profileOpen && (
+      <ProfileSheet
+        name={profileName || user?.email || ""}
+        email={profileName ? user?.email ?? "" : ""}
+        initials={initials}
+        canSwitch={canSwitch}
+        onClose={() => setProfileOpen(false)}
+        onSettings={() => { setProfileOpen(false); setSettingsOpen(true); }}
+        onTheme={() => setTheme(document.documentElement.classList.contains("light") ? "dark" : "light")}
+        onFeedback={() => { setProfileOpen(false); window.dispatchEvent(new Event(OPEN_FEEDBACK_EVENT)); }}
+        onTeam={() => { setProfileOpen(false); router.push("/dashboard/team"); }}
+        onSignOut={() => { setProfileOpen(false); signOut(); }}
+      />
+    )}
     </>
+  );
+}
+
+/**
+ * The app's account page, as a sheet rising from the tab bar (iOS style):
+ * everything the web bar's avatar menu and theme button hold, plus Feedback,
+ * in one grouped list. Only the installed app opens it.
+ */
+function ProfileSheet({ name, email, initials, canSwitch, onClose, onSettings, onTheme, onFeedback, onTeam, onSignOut }: {
+  name: string; email: string; initials: string; canSwitch: boolean;
+  onClose: () => void; onSettings: () => void; onTheme: () => void;
+  onFeedback: () => void; onTeam: () => void; onSignOut: () => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    ref.current?.focus();
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") onClose(); }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="app-sheet-scrim" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} className="app-sheet" role="dialog" aria-modal="true" aria-label={t("Profile")} tabIndex={-1}>
+        <span className="as-grabber" aria-hidden="true" />
+        <div className="as-head">
+          <span className="as-avatar" aria-hidden="true">{initials}</span>
+          <span className="as-who">
+            <strong>{name}</strong>
+            {email && <small>{email}</small>}
+          </span>
+        </div>
+
+        <div className="as-group">
+          <button type="button" className="as-row" onClick={onSettings}><IconUser size={18} />{t("Profile & settings")}</button>
+          <button type="button" className="as-row" onClick={onTheme}>
+            <IconSun size={18} className="ico-when-dark" /><IconMoon size={18} className="ico-when-light" />
+            <span className="ico-when-dark">{t("Light mode")}</span><span className="ico-when-light">{t("Dark mode")}</span>
+          </button>
+          <button type="button" className="as-row" onClick={onFeedback}><IconMail size={18} />{t("Send feedback")}</button>
+          {canSwitch && <button type="button" className="as-row" onClick={onTeam}><IconUsers size={18} />{t("Team dashboard")}</button>}
+        </div>
+
+        <div className="as-group">
+          <button type="button" className="as-row as-danger" onClick={onSignOut}><IconLogout size={18} />{t("Sign out")}</button>
+        </div>
+
+        <div className="as-legal">
+          <Link href="/impressum" onClick={onClose}>Impressum</Link>
+          <Link href="/datenschutz" onClick={onClose}>Datenschutz</Link>
+          <Link href="/agb" onClick={onClose}>AGB</Link>
+        </div>
+      </div>
+    </div>
   );
 }

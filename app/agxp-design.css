@@ -10558,32 +10558,62 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
    `html.app-shell` is set before the first paint (app/layout.tsx) inside the
    Android app (mobile/, Capacitor) and in the PWA opened from the home
    screen; never in a browser tab, so the website is untouched. On a phone it
-   gets what an app has: the places move to a tab bar at the bottom, where
-   the thumb is, and the bar at the top keeps only the brand, the theme and
-   the account. The tab bar is the last item of the .app column (`order`), so
-   the screen above shrinks to make room instead of hiding under it.
+   is laid out like a 2026 iOS app: nothing at the top but the mark, and all
+   the chrome in one floating glass tab bar at the bottom, where the thumb
+   is — New Task, History, Agents and Profile, whose sheet holds settings,
+   theme, feedback and sign-out. The tab bar is the last item of the .app
+   column (`order`), so the screen above shrinks to make room instead of
+   hiding under it.
    ============================================================================= */
-.app-tabbar{ display:none; }
+.app-tabbar, .app-sheet-scrim{ display:none; }
 @media (max-width:900px){
+  /* --- Top: the mark alone, no capsule ------------------------------------ */
+  html.app-shell .app > header.navbar{
+    justify-content:center; height:44px; min-height:0;
+    margin:4px var(--sp-4) 0; padding:0;
+    background:none; border:0; box-shadow:none; backdrop-filter:none;
+  }
+  html.app-shell .app > header.navbar::before,
+  html.app-shell .app > header.navbar::after{ display:none; }
+  html.app-shell .navbar .nb-right,
+  html.app-shell .navbar .nb-left > :not(.nb-brand),
+  html.app-shell .navbar .brand-logo-text{ display:none; }
+
+  /* --- Bottom: one floating glass tab bar --------------------------------- */
   html.app-shell .app-tabbar{
-    display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;
+    display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:2px;
     order:99; flex-shrink:0; position:relative; z-index:var(--z-header);
-    padding:6px var(--sp-2) calc(6px + env(safe-area-inset-bottom, 0px));
-    background:color-mix(in srgb, var(--background) 90%, transparent);
-    border-top:1px solid var(--glass-hairline);
-    backdrop-filter:blur(18px) saturate(1.4);
+    margin:6px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding:5px; border-radius:32px;
+    background:color-mix(in srgb, var(--card) 62%, transparent);
+    border:1px solid rgba(255,255,255,0.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.07), 0 14px 34px -14px rgba(0,0,0,0.75);
+    backdrop-filter:blur(28px) saturate(1.8);
+  }
+  html.light.app-shell .app-tabbar{
+    background:color-mix(in srgb, var(--card) 72%, transparent);
+    border-color:rgba(16,24,40,0.07);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.8), 0 14px 34px -16px rgba(16,24,40,0.35);
   }
   html.app-shell .atb-item{
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
-    min-height:54px; padding:4px 2px; border:0; border-radius:14px; background:none;
-    color:var(--muted-foreground); font-size:11px; font-weight:500; line-height:1.1;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    height:54px; padding:0 2px; border:0; border-radius:27px; background:none;
+    color:var(--muted-foreground); font-size:10.5px; font-weight:600; letter-spacing:0.01em; line-height:1;
     text-decoration:none; -webkit-tap-highlight-color:transparent;
-    transition:color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+    transition:color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 120ms var(--ease-out);
   }
-  html.app-shell .atb-item span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  html.app-shell .atb-item.active{ color:var(--foreground); }
+  html.app-shell .atb-item > span:last-child{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  html.app-shell .atb-item:active{ transform:scale(0.94); }
+  html.app-shell .atb-item.active{ color:var(--foreground); background:rgba(255,255,255,0.09); }
+  html.light.app-shell .atb-item.active{ background:rgba(16,24,40,0.06); }
   html.app-shell .atb-item.active svg{ color:var(--primary-soft); }
-  html.app-shell .atb-item:active{ background:var(--tint-4); }
+  html.app-shell .atb-avatar{
+    display:grid; place-items:center; width:24px; height:24px; border-radius:50%;
+    font-size:9.5px; font-weight:700; letter-spacing:0; color:#fff;
+    background:linear-gradient(140deg, #8FC2FF, #2E7BC4 60%, #6D5BD0);
+  }
+  html.app-shell .atb-item.active .atb-avatar{ box-shadow:0 0 0 2px var(--background), 0 0 0 3.5px var(--primary-soft); }
+
   /* While the keyboard is up the tab bar would ride on top of it, taking room
      from the text: out of the way, as in any app. `kb-open` is set by the
      script in app/layout.tsx when the window has shrunk for the keyboard —
@@ -10591,13 +10621,49 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
      shown, and the bar must still be there. */
   html.app-shell.kb-open .app-tabbar{ display:none; }
 
-  /* The top bar gives its places to the tab bar. */
-  html.app-shell .navbar .nb-right > .nb-tabs,
-  html.app-shell .navbar .nb-right > .nb-rule,
-  html.app-shell .navbar .nb-lead{ display:none; }
-  /* With the places gone there is room for the name beside the mark again. */
-  html.app-shell .navbar .brand-logo-text{ display:flex; }
-  /* The edge tab is the tab bar's Feedback now; keyboard hints mean nothing on a phone. */
+  /* Feedback lives in the Profile sheet; keyboard hints mean nothing on a phone. */
   html.app-shell .fb-tab{ display:none; }
   html.app-shell .mi-key:not(.mi-team){ display:none; }
+
+  /* --- Profile: a sheet rising from the bottom ---------------------------- */
+  html.app-shell .app-sheet-scrim{
+    display:flex; align-items:flex-end; position:fixed; inset:0; z-index:var(--z-popover);
+    background:rgba(0,0,0,0.45); animation:as-fade 200ms var(--ease-out);
+  }
+  html.app-shell .app-sheet{
+    width:100%; max-height:88dvh; overflow-y:auto; outline:none;
+    padding:8px var(--sp-4) calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius:28px 28px 0 0;
+    background:color-mix(in srgb, var(--card) 90%, transparent);
+    border-top:1px solid rgba(255,255,255,0.08);
+    backdrop-filter:blur(30px) saturate(1.8);
+    animation:as-up 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  html.app-shell .as-grabber{ display:block; width:36px; height:5px; margin:0 auto 16px; border-radius:3px; background:color-mix(in srgb, var(--foreground) 25%, transparent); }
+  html.app-shell .as-head{ display:flex; align-items:center; gap:14px; padding:0 4px 18px; }
+  html.app-shell .as-avatar{
+    display:grid; place-items:center; flex:none; width:52px; height:52px; border-radius:50%;
+    font-size:18px; font-weight:700; color:#fff;
+    background:linear-gradient(140deg, #8FC2FF, #2E7BC4 60%, #6D5BD0);
+  }
+  html.app-shell .as-who{ min-width:0; }
+  html.app-shell .as-who strong{ display:block; font-size:18px; font-weight:600; color:var(--foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  html.app-shell .as-who small{ display:block; margin-top:2px; font-size:13px; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  html.app-shell .as-group{ margin-bottom:12px; border-radius:16px; overflow:hidden; background:color-mix(in srgb, var(--foreground) 6%, transparent); }
+  html.app-shell .as-row{
+    display:flex; align-items:center; gap:14px; width:100%; min-height:54px; padding:0 18px;
+    border:0; background:none; color:var(--foreground); font:inherit; font-size:16px; text-align:left;
+    -webkit-tap-highlight-color:transparent;
+  }
+  html.app-shell .as-row + .as-row{ box-shadow:inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent); }
+  html.app-shell .as-row svg{ flex:none; color:var(--muted-foreground); }
+  html.app-shell .as-row:active{ background:color-mix(in srgb, var(--foreground) 7%, transparent); }
+  html.app-shell .as-danger, html.app-shell .as-danger svg{ color:#FF5A5F; }
+  html.app-shell .as-legal{ display:flex; justify-content:center; gap:20px; padding-top:6px; }
+  html.app-shell .as-legal a{ font-size:12px; color:var(--muted-foreground); text-decoration:none; }
+}
+@keyframes as-up{ from{ transform:translateY(100%); } to{ transform:none; } }
+@keyframes as-fade{ from{ opacity:0; } to{ opacity:1; } }
+@media (prefers-reduced-motion: reduce){
+  html.app-shell .app-sheet, html.app-shell .app-sheet-scrim{ animation:none; }
 }
