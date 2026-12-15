@@ -8,7 +8,7 @@ import { loadAgentMemory, memoryLines, EMPTY_MEMORY, type AgentMemory } from "@/
 import { useAuth } from "@/lib/auth-context";
 import { useEntitlement } from "@/lib/entitlement";
 import { memoryAllowed } from "@/lib/memory-pref";
-import { deliverableFor, DOCUMENT_NAME, isDeliverableCommand, skipStationPrompt, discussMethodPrompt, optimizeMethodsPrompt, refineMethodPrompt } from "@/lib/deliverables";
+import { deliverableFor, DOCUMENT_NAME, isDeliverableCommand, refineMethodPrompt } from "@/lib/deliverables";
 import { kindFor } from "@/lib/agent-types";
 import { experienceFor } from "@/lib/agent-level";
 import { refreshLevel, useMascotLevel } from "@/lib/mascot-level";
@@ -21,7 +21,7 @@ import { useReadAlongNudge } from "@/lib/use-read-along-nudge";
 import { useChoiceKeys } from "@/lib/use-choice-keys";
 import type { DeliverableDoc } from "@/components/layout/deliverable-view";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
-import { IconArrow, IconRefresh } from "@/components/layout/agxp-icons";
+import { IconRefresh } from "@/components/layout/agxp-icons";
 import { useT } from "@/lib/language";
 import { ChatHead } from "@/components/layout/chat/chat-head";
 import { ChatComposer } from "@/components/layout/chat/chat-composer";
@@ -30,7 +30,7 @@ import { ChatQuestionnaire } from "@/components/layout/chat/chat-questionnaire";
 import type { Questionnaire } from "@/lib/questionnaire";
 
 const OPENING: Record<AgentType, string> = {
-  consultant: "Hey, what can I do for you today?",
+  consultant: "Welcome! Let's see how I can help.",
   // The Assistant is a help beside the consultant, not a second adviser (Ana, 2026-12-04).
   coach: "Hi, I'm your assistant. Select any words in your consultant's answers or the document and ask me what they mean, or ask me anything about your project.",
 };
@@ -52,7 +52,7 @@ function hasFinePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
 }
 
-export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, questionnaire, onAnswerQuestionnaire, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise, ask }: {
+export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, questionnaire, questionnaireClosed, questionnaireWriting, onAnswerQuestionnaire, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise, ask }: {
   project: Project; role: AgentType; agent: Agent;
   /** How many of the user's projects this agent has worked on, this one included. */
   projectCount?: number;
@@ -97,6 +97,10 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
   /** The follow-up questionnaire of a workflow project (2026-12-15): drawn in the
    *  consultant's chat, below the conversation, until it is answered or skipped. */
   questionnaire?: Questionnaire | null;
+  /** The document has nothing open any more: the questionnaire's loop is done. */
+  questionnaireClosed?: boolean;
+  /** The methods are still being written. */
+  questionnaireWriting?: boolean;
   onAnswerQuestionnaire?: (round: number, answers: Record<string, string[]> | null) => Promise<void>;
   /** Text selected elsewhere on the screen and handed to the Assistant: "explain"
    *  asks at once, "quote" puts it above the composer for a question of your own. */
@@ -391,16 +395,6 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     ? deliverable.stations.length
     : Math.min(plan.stations, deliverable.stations.length);
 
-  // "Skip this step" — for the station the interview is on now, at any time
-  // (Ana 2026-11-19). Drawn on that station in the Methods panel, and in a bar
-  // above the composer; on a wide screen the Consultant's bar is hidden,
-  // because the Methods panel beside it already offers it. Not on the last station: skipping
-  // that one means "write the document", which has its own button. Not once
-  // a document exists: the interview is over.
-  // Never on the Assistant: it runs no interview, even where an old Coach conversation still carries TOPIC markers.
-  const canSkip = role === "consultant" && !!station && stationIdx >= 0 && stationIdx < totalStations - 1 && pct < 100 && docs.length === 0;
-  const skipStation = () => chat.send(skipStationPrompt(stationLabel));
-
   // The document rail, handed to the screen so the Methods panel can draw it.
   const versions = useMemo(
     () => docs.map((d, i) => ({ version: i + 1, createdAt: d.m.created_at })), [docs]);
@@ -414,7 +408,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
   }, [docs, currentVersion, role, agent.id, agent.name, totalProjects, project.name]);
   // One object whose identity never changes; what it calls is read at call time.
   const fns = useRef<RailControls>({
-    generate: () => {}, regenerate: () => {}, openVersion: () => {}, restoreVersion: () => {}, skip: () => {}, discuss: () => {}, optimize: () => {}, refine: () => {},
+    generate: () => {}, regenerate: () => {}, openVersion: () => {}, restoreVersion: () => {}, refine: () => {},
   });
   useEffect(() => {
     fns.current = {
@@ -422,9 +416,6 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
       regenerate: () => chat.send(deliverable.regeneratePrompt),
       openVersion,
       restoreVersion: v => setRestore({ version: v, atCount: latest }),
-      skip: skipStation,
-      discuss: label => chat.send(discussMethodPrompt(label)),
-      optimize: () => chat.send(optimizeMethodsPrompt()),
       refine: (label, draft) => chat.send(refineMethodPrompt(label, draft)),
     };
   });
@@ -433,9 +424,6 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
     regenerate: () => fns.current.regenerate(),
     openVersion: v => fns.current.openVersion(v),
     restoreVersion: v => fns.current.restoreVersion(v),
-    skip: () => fns.current.skip(),
-    discuss: label => fns.current.discuss(label),
-    optimize: () => fns.current.optimize(),
     refine: (label, draft) => fns.current.refine(label, draft),
   }), []);
 
@@ -452,12 +440,12 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
       agentTurns: answers.length, docCount: docs.length, pct, station, methods: convo.methods, refinedCount: convo.refinedCount,
       rail: {
         title: DOCUMENT_NAME, totalStations, stationIdx, stationLabel, currentDoc,
-        version: currentVersion, restored: restoredVersion !== null, versions, canSkip,
+        version: currentVersion, restored: restoredVersion !== null, versions,
       },
       controls, busy: sending,
     });
   }, [entries, loaded, sending, agent.name, role, docs.length, pct, station, deliverable.title, totalStations,
-      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, canSkip, convo.methods, convo.refinedCount]);
+      stationIdx, stationLabel, currentDoc, currentVersion, restoredVersion, versions, controls, convo.methods, convo.refinedCount]);
 
   const busy = sending || !!leavingId;
   // The second agent is the Assistant, whatever type it was created from
@@ -536,20 +524,10 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
         )}
 
         {loaded && role === "consultant" && onAnswerQuestionnaire && (
-          <ChatQuestionnaire questionnaire={questionnaire ?? null} onSend={onAnswerQuestionnaire} />
+          <ChatQuestionnaire questionnaire={questionnaire ?? null} writing={questionnaireWriting} closed={questionnaireClosed} onSend={onAnswerQuestionnaire} />
         )}
       </div>
 
-      {canSkip && (
-        <div className="step-skip">
-          <span className="step-skip-where">
-            {tr("Step {i} of {n} · {label}", { i: stationIdx + 1, n: totalStations, label: stationLabel })}
-          </span>
-          <button className="step-skip-btn" disabled={sending} onClick={skipStation}>
-            {tr("Skip this step")}<IconArrow size={12} />
-          </button>
-        </div>
-      )}
       <ChatComposer role={role} sending={sending} canSend={loaded} projectId={project.id}
         inputRef={inputRef}
         onSend={chat.send} onStop={chat.stop} onAttentiveChange={setAttentive}

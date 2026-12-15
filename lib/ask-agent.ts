@@ -1,5 +1,4 @@
 import type { Agent } from "@/lib/agents";
-import { kindFor } from "@/lib/agent-types";
 import { createClient } from "@/lib/supabase";
 import type { PeerContext } from "@/lib/peer-context";
 
@@ -106,7 +105,7 @@ export async function askAgent({ agent, projectId, memory = [], experience, peer
         Authorization: `Bearer ${await accessToken()}`,
       },
       body: JSON.stringify({
-        projectId, agentType: agent.type, agentKind: kindFor(agent), agentName: agent.name, memory, experience,
+        projectId, agentType: agent.type, agentName: agent.name, memory, experience,
         peer: peer ? { role: peer.role, name: peer.name } : undefined,
       }),
       signal,

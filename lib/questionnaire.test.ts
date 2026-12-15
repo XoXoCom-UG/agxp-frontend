@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_ROUNDS, affectedMethodIds, asQuestionnaire, answersText, applyReview, cleanAnswers, hasAnswers, newRound, openRound,
+  MAX_QUESTIONS, MAX_ROUNDS, addGapRound, affectedMethodIds, mayCheckGaps, openPointsOf, asQuestionnaire, answersText, applyReview, cleanAnswers, hasAnswers, newRound, openRound,
   parseReviewReply, phase, reviewContent, seedFromMissing, skipRound, submitRound,
   type FollowUp, type Questionnaire,
 } from "./questionnaire.ts";
@@ -48,14 +48,14 @@ test("not enough with nothing to ask is enough, and enough carries no questions"
   assert.deepEqual(done.questions, []);
 });
 
-test("duplicate and empty questions are dropped, and at most six are kept", () => {
-  const many = Array.from({ length: 9 }, (_, i) => ({ label: `Q${i}`, kind: "text", options: [], why: "", affectedMethods: [] }));
+test("duplicate and empty questions are dropped, and at most MAX_QUESTIONS are kept", () => {
+  const many = Array.from({ length: MAX_QUESTIONS + 3 }, (_, i) => ({ label: `Q${i}`, kind: "text", options: [], why: "", affectedMethods: [] }));
   const v = parseReviewReply(reply({
     questions: [{ label: "  ", kind: "text", options: [], why: "", affectedMethods: [] }, { label: "Same", kind: "text", options: [], why: "", affectedMethods: [] },
       { label: "same", kind: "text", options: [], why: "", affectedMethods: [] }, ...many],
   }), METHODS, 1)!;
-  assert.equal(v.questions.length, 6);
-  assert.equal(new Set(v.questions.map(x => x.label.toLowerCase())).size, 6);
+  assert.equal(v.questions.length, MAX_QUESTIONS);
+  assert.equal(new Set(v.questions.map(x => x.label.toLowerCase())).size, MAX_QUESTIONS);
 });
 
 test("a reply that is not the schema is null", () => {
@@ -109,7 +109,8 @@ test("the phases follow the last round", () => {
   assert.equal(phase(skipRound(open, 1)), "finished");
 });
 
-test("a review that says enough finishes it; one that says not enough opens the next round", () => {
+test("it is ONE questionnaire: once answered it is finished, whatever the review says", () => {
+  assert.equal(MAX_ROUNDS, 1);
   const first = submitRound({ rounds: [newRound(1, [q("r1q1")], NOW)] }, 1, { r1q1: ["x"] });
   const enough = applyReview(first, 1, { enough: true, note: "Clear now.", questions: [] }, NOW);
   assert.equal(phase(enough), "finished");
@@ -117,9 +118,8 @@ test("a review that says enough finishes it; one that says not enough opens the 
   assert.equal(enough.rounds[0].note, "Clear now.");
 
   const more = applyReview(first, 1, { enough: false, note: "", questions: [q("r2q1")] }, NOW);
-  assert.equal(phase(more), "open");
-  assert.equal(more.rounds.length, 2);
-  assert.equal(more.rounds[1].round, 2);
+  assert.equal(phase(more), "finished");
+  assert.equal(more.rounds.length, 1);
 });
 
 test("there are never more than MAX_ROUNDS rounds", () => {
@@ -163,9 +163,9 @@ test("the evaluation reads facts apart from assumptions, the methods and earlier
     methods: [{ id: "persona", name: "Personas", missing: ["audience"] }],
     open: ["Team size"],
     q: { rounds: [round] },
-    round: 2,
+    round: 1,
   });
-  assert.ok(text.includes("Runde 2 von höchstens 3"));
+  assert.ok(text.includes("einzige Fragebogen"));
   assert.ok(text.includes("- It is an app"));
   assert.ok(text.includes("- Aimed at small firms (low)"));
   assert.ok(text.includes("- persona: Personas — offen: audience"));
@@ -189,4 +189,38 @@ test("what the database holds is read defensively", () => {
   assert.deepEqual(read.rounds[0].questions.map(x => x.id), ["a"]);
   assert.deepEqual(read.rounds[0].questions[0].options, ["x", "y"]);
   assert.deepEqual(read.rounds[0].answers, { a: ["x"] });
+});
+
+test("the loop reads what the document still marks open, once, and ignores what a person cannot answer", () => {
+  const open = openPointsOf([
+    { id: "persona", name: "Personas", missing: ["Wer zahlt?", "Wer zahlt?", "Wie viele Nutzer"] },
+    { id: "lexicon", name: "Lexicon", missing: [] },
+    { id: "risk-register", name: "Risk Register" },
+  ]);
+  assert.deepEqual(open, [{ id: "persona", name: "Personas", points: ["Wer zahlt?", "Wie viele Nutzer"] }]);
+  assert.deepEqual(openPointsOf([{ id: "a", name: "A", missing: ["", "  "] }]), []);
+});
+
+test("the gap check may run only while there is no questionnaire round at all", () => {
+  assert.equal(mayCheckGaps(null), false, "no questionnaire (migration 0041 missing)");
+  assert.equal(mayCheckGaps({ rounds: [] }), true, "the methods are written, the questionnaire is not made yet");
+  const open: Questionnaire = { rounds: [newRound(1, [q("r1q1")], NOW)] };
+  assert.equal(mayCheckGaps(open), false, "the person's turn");
+  assert.equal(mayCheckGaps(submitRound(open, 1, { r1q1: ["x"] })), false, "the answers are worked in");
+  assert.equal(mayCheckGaps(skipRound(open, 1)), false, "skipping is leaving");
+  const done = applyReview(submitRound(open, 1, { r1q1: ["x"] }), 1, { enough: true, note: "", questions: [] }, NOW);
+  assert.equal(mayCheckGaps(done), false, "one questionnaire, never a second");
+});
+
+test("the questionnaire is added only when the evaluation found questions", () => {
+  const none: Questionnaire = { rounds: [] };
+  assert.equal(addGapRound(none, null, NOW), none);
+  assert.equal(addGapRound(none, { enough: true, note: "", questions: [] }, NOW), none);
+  assert.equal(addGapRound(none, { enough: false, note: "", questions: [] }, NOW), none);
+  const made = addGapRound(none, { enough: false, note: "", questions: [q("r1q1")] }, NOW);
+  assert.equal(made.rounds.length, 1);
+  assert.equal(phase(made), "open");
+  assert.equal(made.rounds[0].round, 1);
+  const done: Questionnaire = { rounds: [{ ...newRound(1, [q("r1q1")], NOW), status: "done" }] };
+  assert.equal(addGapRound(done, { enough: false, note: "", questions: [q("r2q1")] }, NOW), done, "never a second one");
 });

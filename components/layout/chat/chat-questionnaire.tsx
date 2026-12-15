@@ -25,8 +25,12 @@ import { MAX_ANSWER, openRound, phase, type FollowUp, type Questionnaire } from 
 type Draft = { picked: string[]; own: string };
 type Answers = Record<string, string[]> | null;
 
-export function ChatQuestionnaire({ questionnaire, onSend }: {
+export function ChatQuestionnaire({ questionnaire, writing = false, closed = false, onSend }: {
   questionnaire: Questionnaire | null;
+  /** The methods are still being written; the questionnaire is made from what they leave open. */
+  writing?: boolean;
+  /** Every method is written (again, after the answers): the document is as complete as it gets. */
+  closed?: boolean;
   /** The answers (question id → what was picked or written), or null to skip the round. */
   onSend: (round: number, answers: Answers) => Promise<void>;
 }) {
@@ -36,12 +40,29 @@ export function ChatQuestionnaire({ questionnaire, onSend }: {
   if (state === "reviewing") {
     return (
       <div className="msg-agent cq-note" role="status" aria-live="polite">
-        <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Checking whether that is enough…")}</div>
+        <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Working your answers into the document…")}</div>
       </div>
     );
   }
   const round = openRound(questionnaire);
-  if (!round) return null;
+  if (!round) {
+    // One questionnaire, made once the methods are written (Ana, 2026-12-15).
+    // Until it exists the person sees that it is coming; afterwards, once the
+    // answers are worked in, that everything is filled in.
+    if (writing && questionnaire && questionnaire.rounds.length === 0) {
+      return (
+        <div className="msg-agent cq-note" role="status" aria-live="polite">
+          <div className="txt"><span className="spinner" aria-hidden="true" />{tr("I'm writing your document. Right after that I'll ask the few things it still needs — one questionnaire, then everything gets filled in at once.")}</div>
+        </div>
+      );
+    }
+    const answeredAny = (questionnaire?.rounds ?? []).some(r => Object.keys(r.answers).length > 0);
+    return closed && answeredAny ? (
+      <div className="msg-agent cq-note" role="status">
+        <div className="txt">{tr("Everything is filled in now. Ask me about any method, or use Refine to have one explained.")}</div>
+      </div>
+    ) : null;
+  }
   return <Round key={round.round} round={round.round} questions={round.questions} onSend={onSend} />;
 }
 
@@ -122,9 +143,7 @@ function Round({ round, questions, onSend }: {
     <div className="msg-agent cq-wrap" ref={wrap}>
       <div className="txt cq-hello">
         <p>
-          {round > 1
-            ? tr("A few things are still open. Please answer this short round, then the document will be even more exact.")
-            : tr("Hello and welcome! We are starting on your project now. To make the document as complete and accurate as possible, please go through this short questionnaire. It takes about a minute, and every question is optional.")}
+          {tr("Hello and welcome! Your first draft is written. To make the document as complete and accurate as possible, please go through this one short questionnaire: when you send it, everything gets filled in at once. It takes about a minute, and every question is optional.")}
         </p>
       </div>
 

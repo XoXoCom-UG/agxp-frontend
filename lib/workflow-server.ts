@@ -213,6 +213,21 @@ export async function writeQuestionnaire(db: SupabaseClient, projectId: string, 
 }
 
 /** Queues the evaluation of an answered round (lib/job-runner.ts reviewJob); the same round queues it once. */
+/**
+ * The questionnaire's loop (2026-12-15): once the methods are written, look at
+ * what the document still marks open and, if the person can answer it, open the
+ * next round. Keyed by how many rounds exist, so it is queued once per state and
+ * a method written again on its own does not ask anything new.
+ */
+export async function queueGaps(db: SupabaseClient, owner: string, projectId: string, rounds: number): Promise<boolean> {
+  const { error } = await db.from("agxp_jobs").upsert({
+    project_id: projectId, owner_id: owner, key: `gaps:${rounds}`, kind: "plan",
+    payload: { step: "gaps", rounds }, priority: 1,
+  }, { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) console.error("[questionnaire] could not queue the gap check:", error.message);
+  return !error;
+}
+
 export async function queueReview(db: SupabaseClient, owner: string, projectId: string, round: number): Promise<boolean> {
   const { error } = await db.from("agxp_jobs").upsert({
     project_id: projectId, owner_id: owner, key: `review:${round}`, kind: "plan",
@@ -228,8 +243,12 @@ export async function queueReview(db: SupabaseClient, owner: string, projectId: 
  * needs nothing else). Idempotent by round: the same round queues each once.
  */
 export async function queueQuestionnaireReruns(db: SupabaseClient, owner: string, projectId: string, q: Questionnaire): Promise<number> {
-  const { data } = await db.from("agxp_project_methods").select("method_id").eq("project_id", projectId);
-  const ids = affectedMethodIds(q, (data ?? []).map(r => String(r.method_id)));
+  const { data } = await db.from("agxp_project_methods").select("method_id, missing").eq("project_id", projectId);
+  // Everything is filled in at once (Ana, 2026-12-15): the methods the questions
+  // name, and every method that still marks something open — all are written
+  // from the prompt plus the answers, so one questionnaire is enough.
+  const ids = new Set(affectedMethodIds(q, (data ?? []).map(r => String(r.method_id))));
+  for (const r of data ?? []) if (Array.isArray(r.missing) && r.missing.length) ids.add(String(r.method_id));
   const key = `q${q.rounds.length}`;
   let queued = 0;
   for (const methodId of ids) {
@@ -313,6 +332,22 @@ export async function projectDocument(projectId: string): Promise<DocumentPart[]
         .map(s => ({ heading: String(s.heading || s.label || ""), text: String(s.text ?? "") }))
         .filter(s => s.text.trim()),
     }));
+}
+
+/**
+ * The consultant of a project that has no workflow (an older project, or one
+ * whose plan job has not written its rows): the same base, no plan, no methods.
+ * Since 2026-12-15 there is no typed interview prompt any more, so every
+ * consultant is this one.
+ */
+export function plainConsultant(projectId: string, name: string): ConsultantConfig {
+  return createConsultant({
+    basePrompt: baseConsultantPrompt(name),
+    projectContext: emptyContext({ text: "", source: "description" }),
+    consultingFocus: [],
+    availableMethods: [],
+    projectId,
+  });
 }
 
 export async function consultantFor(projectId: string, name: string): Promise<ConsultantConfig | null> {

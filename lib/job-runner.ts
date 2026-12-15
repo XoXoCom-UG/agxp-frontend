@@ -15,12 +15,12 @@ import {
   buildContext, contextContent, emptySpent, moduleContent, planProject, reviewQuestionnaire, runModule, tryBuildContext,
 } from "@/lib/ai-steps";
 import {
-  MAX_ROUNDS, answersText, applyReview, newRound, phase, seedFromMissing, type Questionnaire, type ReviewVerdict,
+  MAX_ROUNDS, addGapRound, answersText, applyReview, mayCheckGaps, openPointsOf, phase, type ReviewVerdict,
 } from "@/lib/questionnaire";
 import {
   byId, executionFor, jobRows, judgeResult, methodRows, moduleNotes, type MethodStatus,
 } from "@/lib/workflow-plan";
-import { kickRunner, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
+import { kickRunner, queueGaps, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
 import type { StartInput } from "@/lib/workflow-server";
 
 /**
@@ -154,7 +154,9 @@ async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, 
   let result: Outcome;
   try {
     result = job.kind === "plan"
-      ? (job.payload.step === "review" ? await reviewJob(db, anthropic, job, meter) : await planJob(db, anthropic, job, meter))
+      ? (job.payload.step === "review" ? await reviewJob(db, anthropic, job, meter)
+        : job.payload.step === "gaps" ? await gapsJob(db, anthropic, job, meter)
+          : await planJob(db, anthropic, job, meter))
       : job.kind === "method" ? await methodJob(db, anthropic, job, meter)
         : { outcome: "failed", error: "Research is not available yet." };
   } catch (err) {
@@ -194,12 +196,26 @@ async function afterJob(db: SupabaseClient, job: Job, result: Outcome, status: s
   } else if (job.kind === "plan" && job.payload.step === "review") {
     // An evaluation that could not run must not leave the round waiting for ever.
     if (final) await abandonReview(db, job);
+  } else if (job.kind === "plan" && job.payload.step === "gaps") {
+    // A gap check that could not run changes nothing: the document stays as it is.
   } else if (job.kind === "plan" && final) {
     await db.from("agxp_project_workflows").update({ status: "failed", error: result.error ?? "The plan could not be made.", updated_at: now })
       .eq("project_id", job.project_id);
   }
   await refreshMethodStatuses(db, job.project_id);
   await db.rpc("agxp_refresh_workflow", { p_project: job.project_id });
+  // The methods of this wave are all written: is anything still open that the person can answer?
+  if (job.kind === "method") await maybeCheckGaps(db, job.owner_id, job.project_id);
+}
+
+/** Queues the gap check when no method is still running and the questionnaire may go on. */
+async function maybeCheckGaps(db: SupabaseClient, owner: string, projectId: string) {
+  const { data: busy } = await db.from("agxp_jobs").select("id").eq("project_id", projectId).eq("kind", "method")
+    .not("status", "in", "(done,failed)").limit(1);
+  if (busy?.length) return;
+  const q = await readQuestionnaire(db, projectId);
+  if (!mayCheckGaps(q)) return;
+  await queueGaps(db, owner, projectId, q!.rounds.length);
 }
 
 /**
@@ -325,58 +341,25 @@ async function planJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
     await db.from("agxp_projects").update({ status: "In Progress" }).eq("id", job.project_id).eq("status", "Planning");
   }
 
-  // The methods are on their way; the follow-up questions come next. Optional:
-  // whatever goes wrong here never fails the plan.
-  await firstRound(db, anthropic, job, meter, context, plan, rows.map(r => ({ id: r.method_id, name: r.name })))
-    .catch(err => console.error("[jobs] the questionnaire was not made:", err));
+  // The methods are on their way. The one questionnaire is made when they are
+  // written (gapsJob), from what they still mark open; here it only starts empty.
+  // Optional: whatever goes wrong here never fails the plan.
+  await startQuestionnaire(db, job.project_id)
+    .catch(err => console.error("[jobs] the questionnaire was not started:", err));
   return { outcome: "done" };
 }
 
 /* ------------------------------- the questionnaire ------------------------------ */
 
-/** What a second lease's work adds to the job's own tally, so the job shows its whole cost once. */
-function addSpent(into: Meter, other: Meter) {
-  const total = usageMicroUsd(into.spent) + usageMicroUsd(other.spent);
-  into.spent.input += other.spent.input;
-  into.spent.output += other.spent.output;
-  into.spent.cacheRead += other.spent.cacheRead;
-  into.spent.cacheWrite += other.spent.cacheWrite;
-  into.spent.microUsd = total;
-  into.estimated += other.estimated;
-}
-
 /**
- * Round 1 (team meeting 2026-12-11: a questionnaire instead of the interview).
- * Written once: when the column already has a value — even an empty one, "the
- * prompt was sufficient" — a retry leaves it alone. If the model cannot be
- * asked (busy account, off schema), the plan's own open points become the questions.
+ * The questionnaire starts empty. Written once: when the column already has a
+ * value — even an empty one — a retry leaves it alone. Without the column
+ * (migration 0041) the app simply has no questionnaire.
  */
-async function firstRound(
-  db: SupabaseClient, anthropic: Anthropic, job: Job, meter: Meter,
-  context: ProjectContext, plan: CheckedPlan, methods: { id: string; name: string }[],
-) {
-  const { data: has } = await db.from("agxp_project_workflows").select("questionnaire").eq("project_id", job.project_id).maybeSingle();
-  if (!has || has.questionnaire) return; // no column yet (migration 0041), or already made
-  const open = plan.missingInformation.map(m => m.question);
-  const mine: Meter = { spent: emptySpent(), estimated: 0 };
-  let verdict: ReviewVerdict | null = null;
-  try {
-    const reserve = reserveMicroUsd(estimateInputTokens({ chars: REVIEW_INPUT_CHARS }), REVIEW_MAX_OUTPUT);
-    const lease = await admit(job.owner_id, "plan", reserve, mine);
-    try {
-      verdict = await reviewQuestionnaire(anthropic, { context, methods, open, q: null, round: 1 }, mine.spent, AbortSignal.timeout(JOB_TIMEOUT_MS));
-    } finally {
-      await settle(lease, mine.spent);
-    }
-  } catch (err) {
-    // Busy or refused: the plan's own points, below. A cut-off is not an error here either.
-    if (!(err instanceof Deferred || err instanceof Refused)) console.error("[jobs] the questions could not be asked:", err);
-  }
-  addSpent(meter, mine);
-  const ids = methods.map(m => m.id);
-  const questions = verdict ? verdict.questions : seedFromMissing(plan.missingInformation, ids);
-  const q: Questionnaire = { rounds: questions.length ? [newRound(1, questions, new Date().toISOString())] : [] };
-  await writeQuestionnaire(db, job.project_id, q);
+async function startQuestionnaire(db: SupabaseClient, projectId: string) {
+  const { data: has } = await db.from("agxp_project_workflows").select("questionnaire").eq("project_id", projectId).maybeSingle();
+  if (!has || has.questionnaire) return;
+  await writeQuestionnaire(db, projectId, { rounds: [] });
 }
 
 /**
@@ -428,7 +411,51 @@ async function reviewJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
 
   const next = applyReview(q, roundNo, verdict ?? { enough: true, note: "", questions: [] }, new Date().toISOString());
   if (!(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
-  if (phase(next) === "finished") await queueQuestionnaireReruns(db, job.owner_id, job.project_id, next);
+  if (phase(next) === "finished") {
+    const queued = await queueQuestionnaireReruns(db, job.owner_id, job.project_id, next);
+    // Nothing to write again: the loop looks at the document as it is. Otherwise
+    // it looks when the rewritten methods are done (afterJob).
+    if (queued === 0) await maybeCheckGaps(db, job.owner_id, job.project_id);
+  }
+  return { outcome: "done" };
+}
+
+/**
+ * The loop (Ana, 2026-12-15: the interview goes on until nothing is open). The
+ * methods are written; what they still mark "offen" and a person can answer
+ * becomes the next short round. Nothing open — or nothing sensible to ask — and
+ * the questionnaire is complete.
+ */
+async function gapsJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter: Meter): Promise<Outcome> {
+  const [{ data: wf }, q] = await Promise.all([
+    db.from("agxp_project_workflows").select("context").eq("project_id", job.project_id).maybeSingle(),
+    readQuestionnaire(db, job.project_id),
+  ]);
+  if (!wf || !q || !mayCheckGaps(q) || q.rounds.length !== Number(job.payload.rounds)) return { outcome: "done" };
+  const context = (wf.context ?? null) as ProjectContext | null;
+  if (!context) return { outcome: "done" };
+  const { data: rows } = await db.from("agxp_project_methods").select("method_id, name, missing")
+    .eq("project_id", job.project_id).order("position");
+  const methods = (rows ?? []).map(r => ({
+    id: String(r.method_id), name: String(r.name),
+    missing: (Array.isArray(r.missing) ? r.missing : []).filter((x): x is string => typeof x === "string"),
+  }));
+  const open = openPointsOf(methods);
+  if (!open.length) return { outcome: "done" };
+
+  const reserve = reserveMicroUsd(estimateInputTokens({ chars: REVIEW_INPUT_CHARS }), REVIEW_MAX_OUTPUT);
+  const lease = await admit(job.owner_id, "plan", reserve, meter);
+  let verdict: ReviewVerdict | null = null;
+  try {
+    verdict = await reviewQuestionnaire(anthropic, {
+      context, methods: methods.map(m => ({ ...m, missing: m.missing.slice(0, 4) })),
+      open: open.flatMap(m => m.points.map(p => `${m.name}: ${p}`)).slice(0, 24), q, round: q.rounds.length + 1,
+    }, meter.spent, AbortSignal.timeout(JOB_TIMEOUT_MS));
+  } finally {
+    await settle(lease, meter.spent);
+  }
+  const next = addGapRound(q, verdict, new Date().toISOString());
+  if (next !== q && !(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
   return { outcome: "done" };
 }
 

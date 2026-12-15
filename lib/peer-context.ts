@@ -106,8 +106,6 @@ export interface RailState {
   version: number;
   restored: boolean;
   versions: { version: number; createdAt: string }[];
-  /** The current station can be skipped: an interview under way, not on its last station. */
-  canSkip: boolean;
 }
 
 /** What the rail can do. One object per panel, with a stable identity: the
@@ -117,13 +115,7 @@ export interface RailControls {
   regenerate: () => void;
   openVersion: (version: number) => void;
   restoreVersion: (version: number) => void;
-  /** Skip the station the interview is on now. */
-  skip: () => void;
-  /** Open one method of the Cockpit: the consultant talks it through. */
-  discuss: (label: string) => void;
-  /** Start the optional interview: the consultant asks what its first draft lacks. */
-  optimize: () => void;
-  /** Refine one method: the consultant explains it and asks what makes it exact. */
+  /** Refine one method: the consultant explains it more closely (2026-12-15: no questions). */
   refine: (label: string, draft?: { text: string; missing?: string }) => void;
 }
 

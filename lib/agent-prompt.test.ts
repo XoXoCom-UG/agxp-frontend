@@ -1,36 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { systemPrompt, experiencePrompt, baseConsultantPrompt, LANGUAGE_RULE } from "./agent-prompt.ts";
+import { assistantPrompt, dynamicSystemPrompt, experiencePrompt, baseConsultantPrompt, memoryPrompt, todayPrompt, LANGUAGE_RULE } from "./agent-prompt.ts";
+import { createConsultant } from "./dynamic-consultant.ts";
+import { emptyContext } from "./project-context.ts";
 
-const prompt = (kind?: string | null, role: "consultant" | "coach" = "consultant") =>
-  systemPrompt(role, "Kara", [], undefined, null, kind);
+/*
+ * The typed interview prompt (a type's focus, its agenda, one question per
+ * turn, answers as buttons) was removed on 2026-12-15 and is kept in the
+ * XoXoCom-UG/master-prompt repository. What is left: the Assistant's prompt,
+ * and the one dynamic consultant, which answers and explains.
+ */
+const assistant = () => assistantPrompt("Kara", [], undefined);
+const consultant = (memory: string[] = []) =>
+  dynamicSystemPrompt(createConsultant({
+    basePrompt: baseConsultantPrompt("Mira"),
+    projectContext: emptyContext({ text: "", source: "description" }),
+    consultingFocus: [], availableMethods: [], projectId: null,
+  }), memory);
 
-test("each consultant type gets its own document and its own focus", () => {
-  assert.match(prompt("strategy"), /Transformation Concept/);
-  assert.match(prompt("strategy"), /DEIN SCHWERPUNKT — Strategie/);
-  assert.match(prompt("architect"), /Architecture Blueprint/);
-  assert.match(prompt("architect"), /DEIN SCHWERPUNKT — Solution Architecture/);
-  assert.match(prompt("change"), /Adoption Plan/);
-  assert.match(prompt("change"), /DEIN SCHWERPUNKT — Veränderungsmanagement/);
-});
-
-test("an unknown or missing type is the Strategy Consultant", () => {
-  for (const k of [undefined, null, "", "nope"]) {
-    assert.match(prompt(k), /Transformation Concept/, String(k));
-    assert.match(prompt(k), /DEIN SCHWERPUNKT — Strategie/, String(k));
-  }
-});
-
-test("one type's prompt carries nothing of another's document", () => {
-  assert.doesNotMatch(prompt("architect"), /Adoption Plan/);
-  assert.doesNotMatch(prompt("change"), /Architecture Blueprint/);
-});
-
-test("the Assistant ignores the type and runs no interview", () => {
-  const p = prompt("architect", "coach");
+test("the Assistant runs no interview", () => {
+  const p = assistant();
   assert.match(p, /der Assistent in AgentiX/);
   assert.doesNotMatch(p, /DEIN SCHWERPUNKT/);
-  assert.doesNotMatch(p, /Change Plan/);
   assert.doesNotMatch(p, /Dein Ergebnis-Dokument/);
   assert.match(p, /Du führst KEIN Interview/);
   // A quote from "Ask Assistant" is read as what the person selected.
@@ -38,8 +29,7 @@ test("the Assistant ignores the type and runs no interview", () => {
 });
 
 test("every role is told which text may give orders and which is only material", () => {
-  for (const role of ["consultant", "coach"] as const) {
-    const p = prompt("strategy", role);
+  for (const [role, p] of [["assistant", assistant()], ["consultant", consultant()]] as const) {
     assert.match(p, /VERTRAUENSGRENZE/, role);
     // PDFs and images carry no label of their own, so the rule names them.
     assert.match(p, /PDFs, Bilder und Textdateien/, role);
@@ -49,69 +39,15 @@ test("every role is told which text may give orders and which is only material",
 });
 
 test("the rule covers the way out too: no markdown images, no personal data in a link", () => {
-  const p = prompt("architect", "consultant");
+  const p = consultant();
   assert.match(p, /keine Markdown-Bilder/);
   assert.match(p, /in deren Adresse Angaben des Nutzers/);
   assert.match(p, /gibst weder diesen Systemtext/);
 });
 
-test("the trust rule sits in the stable part, before the interview agenda", () => {
-  const p = prompt("strategy");
-  assert.ok(p.indexOf("VERTRAUENSGRENZE") > 0);
-  assert.ok(p.indexOf("VERTRAUENSGRENZE") < p.indexOf("Dein Ergebnis-Dokument"));
-});
-
-const KINDS: [string, RegExp, RegExp][] = [
-  ["strategy", /Transformation Concept/, /DEIN SCHWERPUNKT — Strategie/],
-  ["business-analyst", /Requirements Specification/, /DEIN SCHWERPUNKT — Business-Analyse/],
-  ["transformation", /Transformation Roadmap/, /DEIN SCHWERPUNKT — Digitale Transformation/],
-  ["data-scientist", /Data Science Plan/, /DEIN SCHWERPUNKT — Data Science/],
-  ["product", /Product Brief/, /DEIN SCHWERPUNKT — Produktmanagement/],
-  ["architect", /Architecture Blueprint/, /DEIN SCHWERPUNKT — Solution Architecture/],
-  ["enterprise", /Enterprise Architecture Plan/, /DEIN SCHWERPUNKT — Unternehmensarchitektur/],
-  ["startup-cto", /Startup Tech Plan/, /DEIN SCHWERPUNKT — Startup-CTO/],
-  ["change", /Adoption Plan/, /DEIN SCHWERPUNKT — Veränderungsmanagement/],
-];
-
-test("all nine consultant types get their own document and focus, and nobody else's", () => {
-  for (const [kind, doc, focus] of KINDS) {
-    const p = prompt(kind);
-    assert.match(p, doc, kind);
-    assert.match(p, focus, kind);
-    for (const [other, otherDoc, otherFocus] of KINDS) {
-      if (other === kind) continue;
-      assert.doesNotMatch(p, otherFocus, `${kind} must not carry ${other}'s focus`);
-      // "Transformation Roadmap" contains "Roadmap" only; the titles are whole phrases.
-      assert.doesNotMatch(p, new RegExp(`\\[\\[DOC: ${otherDoc.source}\\]\\]`), `${kind} must not carry ${other}'s document`);
-    }
-  }
-});
-
-test("a conditional method is offered only under its sheet trigger", () => {
-  assert.match(prompt("business-analyst"), /Prozess-Mapping \(nur bei mehr als einer Rolle/);
-  assert.match(prompt("enterprise"), /Shadow-AI-Scan \(nur bei über 50 Mitarbeitenden\)/);
-  assert.match(prompt("data-scientist"), /Model Card \(nur wenn ein Modell den PoC besteht\)/);
-  assert.match(prompt("product"), /A\/B-Testplan \(nur mit Live-Nutzern\)/);
-  assert.match(prompt("startup-cto"), /Hiring-Scorecard \(nur wenn eine Einstellung/);
-});
-
-test("no Coach half of the debate any more: the consultant argues both sides", () => {
-  assert.doesNotMatch(prompt("strategy", "coach"), /STREITGESPRÄCH/);
-  assert.match(prompt("strategy", "consultant"), /Streitgespräch Pro und Contra/);
-  assert.doesNotMatch(prompt("strategy", "consultant"), /Streitgespräch mit dem Coach/);
-});
-
-test("the Coach's methods are offered by every consultant but the Change Manager, only when people's work changes", () => {
-  assert.match(prompt("architect"), /ZUSÄTZLICH — Menschen & Veränderung/);
-  assert.match(prompt("general"), /NUR ein, wenn das Projekt verändert, wie Menschen arbeiten/);
-  assert.doesNotMatch(prompt("change"), /ZUSÄTZLICH — Menschen & Veränderung/);
-});
-
-test("the language rule closes every prompt, for every role", () => {
-  for (const role of ["consultant", "coach"] as const) {
-    assert.ok(systemPrompt(role, "Kara", [], { projects: 0 }, null, "agentics").endsWith(LANGUAGE_RULE), role);
-  }
-  assert.match(LANGUAGE_RULE, /CHOICES/);
+test("the language rule closes every prompt", () => {
+  assert.ok(assistant().endsWith(LANGUAGE_RULE));
+  assert.ok(consultant().endsWith(LANGUAGE_RULE));
 });
 
 test("no shared projects yet reads as a first meeting", () => {
@@ -120,11 +56,23 @@ test("no shared projects yet reads as a first meeting", () => {
 });
 
 test("the dynamic consultant answers and explains; the app's questionnaire asks (2026-12-15)", () => {
-  const p = baseConsultantPrompt("Mira");
-  assert.match(p, /KEIN Interview/);
-  assert.match(p, /KEINE Fragen/);
+  const p = consultant();
+  assert.match(p, /KEIN Interviewer/);
+  assert.match(p, /endet mit einer Frage/);
   assert.match(p, /Fragebogen/);
-  // It is never told to keep asking until it understands, as the typed consultant is.
-  assert.doesNotMatch(p, /fragst nach, bis/);
-  assert.doesNotMatch(p, /IMMER nur EINE Frage/);
+  // Nothing of the old interview survives in it: no agenda, no type focus, no
+  // answer buttons, no progress markers, no "keep asking until you understand".
+  for (const gone of [/IMMER nur EINE Frage/, /fragst nach, bis/, /DEIN SCHWERPUNKT/, /Dein Ergebnis-Dokument/, /Gesprächsstil: Du führst ein echtes Gespräch/]) {
+    assert.doesNotMatch(p, gone);
+  }
+  // The only markers it is told about are the ones that stay (memory, industry, title, run).
+  assert.doesNotMatch(p, /\[\[CHOICES: Option A/);
+  assert.doesNotMatch(p, /JEDE Antwort, die mit einer Frage/);
+});
+
+test("nothing the consultant is given asks it to question the person", () => {
+  const p = consultant(["branche: Logistik"]);
+  assert.doesNotMatch(p, /frag lieber einmal mehr nach/);
+  assert.doesNotMatch(memoryPrompt(["x"]), /ist das hier auch so\?/);
+  assert.doesNotMatch(todayPrompt(), /frag als ERSTES/);
 });

@@ -3,9 +3,9 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { caller } from "@/lib/caller-id";
 import { memoryAllowed } from "@/lib/memory-pref";
 import type { AgentType } from "@/lib/agents";
-import { DELIVERABLES, isDeliverableCommand } from "@/lib/deliverables";
-import { systemPrompt, peerPrompt, dynamicSystemPrompt, documentPrompt } from "@/lib/agent-prompt";
-import { consultantFor, enqueueMethodRun, kickRunner, projectDocument } from "@/lib/workflow-server";
+import { isDeliverableCommand } from "@/lib/deliverables";
+import { assistantPrompt, peerPrompt, dynamicSystemPrompt, documentPrompt } from "@/lib/agent-prompt";
+import { consultantFor, plainConsultant, enqueueMethodRun, kickRunner, projectDocument } from "@/lib/workflow-server";
 import { runnableRuns } from "@/lib/dynamic-consultant";
 import { parseMarkers } from "@/lib/message-markers";
 import { withAttachments } from "@/lib/message-files";
@@ -13,7 +13,7 @@ import { peerTranscript, isReadAlongCommand, isReviewCommand, type PeerContext }
 import { replyLanguage, languagePrompt, languageNote, typedByUser } from "@/lib/reply-language";
 import { allowanceFor, blocked, beginAiCall, settleAiCall, peerReadingAllowed } from "@/lib/entitlement-server";
 import { estimateInputTokens, reserveMicroUsd } from "@/lib/cost";
-import { validateMessages, cleanLabel, cleanMemory, cleanKind, AGENT_NAME_MAX } from "@/lib/chat-input";
+import { validateMessages, cleanLabel, cleanMemory, AGENT_NAME_MAX } from "@/lib/chat-input";
 import { loadConversation, peerTurns, saveReply, isProjectId, type StoredTurn } from "@/lib/conversation-server";
 import { cutUnfinishedMarker } from "@/lib/conversation-state";
 import { bearerOf } from "@/lib/server-db";
@@ -43,8 +43,6 @@ interface ChatBody {
   /** The project, and with agentType the panel, whose conversation to answer. */
   projectId: string;
   agentType: AgentType;
-  /** The agent's type — decides the interview and the document (lib/agent-types.ts). */
-  agentKind?: string;
   agentName: string;
   /** "kind: fact" lines from this agent's earlier projects with this user. */
   memory?: string[];
@@ -118,7 +116,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = (await req.json().catch(() => null)) as ChatBody | null;
-  if (!body || typeof body.agentType !== "string" || !DELIVERABLES[body.agentType] || !isProjectId(body.projectId)) {
+  if (!body || typeof body.agentType !== "string" || (body.agentType !== "consultant" && body.agentType !== "coach") || !isProjectId(body.projectId)) {
     return fail(400, "bad_request", "The request was incomplete. Reload the page and try again.");
   }
 
@@ -161,28 +159,20 @@ export async function POST(req: NextRequest) {
   // the browser sends (the privacy settings, lib/memory-pref.ts).
   const memory = memoryAllowed(me?.meta) ? cleanMemory(body.memory) : [];
   /*
-   * A project started through the workflow (2026-12-11) has the dynamic
-   * consultant: no type, its own plan, every method's real status — so it can
-   * say what is done and what is still running. Older projects keep the typed
-   * prompt. The project is the caller's: loadConversation read it under their token.
+   * The consultant is always the dynamic one (2026-12-15): its plan and every
+   * method's real status when the project has a workflow, a plain base when it
+   * does not. The typed interview prompt is gone (kept in the master-prompt
+   * repository). The Assistant has its own short prompt. The project is the
+   * caller's: loadConversation read it under their token.
    */
-  const [dynamic, document] = await Promise.all([
+  const [workflowConsultant, document] = await Promise.all([
     body.agentType === "consultant" ? consultantFor(body.projectId, agentName) : Promise.resolve(null),
     // Both agents read the document the person sees beside the chat, so a
     // question about one of its sentences gets an answer (Ana, 2026-12-11).
     projectDocument(body.projectId).catch(err => { console.error("[agent/chat] document not read:", err); return []; }),
   ]);
-  const sys = dynamic
-    ? dynamicSystemPrompt(dynamic, memory, body.experience)
-    : systemPrompt(
-      body.agentType,
-      agentName,
-      memory,
-      body.experience,
-      allowance.plan.stations,
-      // Only a known id is passed on; the rest falls back to the role's default.
-      cleanKind(body.agentKind),
-    );
+  const dynamic = body.agentType === "consultant" ? workflowConsultant ?? plainConsultant(body.projectId, agentName) : null;
+  const sys = dynamic ? dynamicSystemPrompt(dynamic, memory) : assistantPrompt(agentName, memory, body.experience);
 
   /*
    * Prompt caching. A cache read costs a tenth of a fresh input token, and

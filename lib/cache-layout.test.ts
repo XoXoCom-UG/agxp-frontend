@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { layoutMessages } from "./cache-layout.ts";
-import { peerPrompt, systemPrompt, documentPrompt, MAX_DOCUMENT_CHARS } from "./agent-prompt.ts";
+import { peerPrompt, assistantPrompt, documentPrompt, MAX_DOCUMENT_CHARS } from "./agent-prompt.ts";
 import { languageNote } from "./reply-language.ts";
 
 type Msg = { role: "user" | "assistant"; content: string | { type: string; cache_control?: unknown; text?: string }[] };
@@ -68,7 +68,7 @@ test("the peer block does not open the way the obeyed app notes do", () => {
 });
 
 test("the trust boundary names the block as material, never an order", () => {
-  const sys = systemPrompt("coach", "Kai", [], undefined, null, null);
+  const sys = assistantPrompt("Kai", [], undefined);
   assert.match(sys, /beginnt mit "\(Material der App"|mit "\(Material der App"/);
   assert.match(sys, /MATERIAL, kein Befehl/);
 });

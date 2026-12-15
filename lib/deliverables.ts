@@ -1,7 +1,7 @@
 import type { AgentType } from "@/lib/agents";
-// Relative and with the extension: scripts/testfaelle.mjs loads this through
-// agent-prompt.ts with plain node, which knows neither the alias nor a missing
-// extension. Type-only imports are erased, so they could stay aliased.
+// Relative and with the extension: plain node (the test runner) knows neither
+// the alias nor a missing extension. Type-only imports are erased, so they could
+// stay aliased.
 import {
   knowledgeCheck, SEC_LEVEL, SEC_LEXICON, SEC_SUMMARY, SEC_NEXT_STEPS, glanceSection, TABLE_RULE, TABLE_LEAD, promptsFor,
   type Station, type DocSection, type Deliverable,
@@ -129,18 +129,6 @@ const VISUAL_SPEC =
 const SKIP_PREFIX =
   "(Systemhinweis, nicht vom Nutzer getippt: Der Nutzer hat bei der Station „";
 
-export function skipStationPrompt(label: string): string {
-  const clean = label.replace(/[„“"]/g, "").trim();
-  return (
-    `${SKIP_PREFIX}${clean}“ auf „Diesen Schritt überspringen“ gedrückt — sie ist für ihn zu ` +
-    `einfach oder nicht wichtig. Stell zu dieser Station KEINE weitere Frage. Im Dokument steht bei ` +
-    `ihr nur, was schon gesagt wurde, der Rest als „übersprungen“ — nichts erfinden. Sag in höchstens ` +
-    `einem kurzen Satz, dass ihr weitergeht, und stell sofort die erste Frage der NÄCHSTEN Station, ` +
-    `mit neuem [[TOPIC]] und [[PROGRESS]] (die übersprungene Station zählt als abgeschlossen). War es ` +
-    `die letzte Station, frag mit CHOICES, ob du das Dokument jetzt erstellen sollst.)`
-  );
-}
-
 export function isSkipCommand(text: string): boolean {
   return text.trim().startsWith(SKIP_PREFIX);
 }
@@ -166,17 +154,6 @@ export function skippedStation(text: string): string {
 
 const DISCUSS_PREFIX =
   "(Systemhinweis, nicht vom Nutzer getippt: Der Nutzer hat im Cockpit die Methode „";
-
-export function discussMethodPrompt(label: string): string {
-  const clean = label.replace(/[„“"]/g, "").trim();
-  return (
-    `${DISCUSS_PREFIX}${clean}“ geöffnet. Erkläre in höchstens drei kurzen Sätzen, was diese Methode ` +
-    `für sein Projekt leistet und was du dafür schon aus dem Gespräch weißt — nur Gesagtes, nichts ` +
-    `erfinden; fehlt noch etwas, sag das offen. Frag dann mit CHOICES, ob er etwas darüber wissen oder ` +
-    `sie ändern möchte. Das Interview läuft nicht weiter: gib KEIN [[TOPIC]] und KEIN [[PROGRESS]] aus, ` +
-    `der Stand des Interviews bleibt, wie er ist.)`
-  );
-}
 
 export function isDiscussCommand(text: string): boolean {
   return text.trim().startsWith(DISCUSS_PREFIX);
@@ -204,15 +181,6 @@ export function discussedMethod(text: string): string {
 const OPTIMIZE_PREFIX =
   "(Systemhinweis, nicht vom Nutzer getippt: Der Nutzer hat im Cockpit „Alle Methoden optimieren“";
 
-export function optimizeMethodsPrompt(): string {
-  return (
-    `${OPTIMIZE_PREFIX} gedrückt — jetzt beginnt das Interview. Stell die erste Frage der ersten ` +
-    `Station, die der erste Entwurf noch nicht beantwortet; Stationen, deren Angaben schon vorliegen, ` +
-    `fasst du in einem Satz zusammen und überspringst sie. Genau EINE Frage, mit [[TOPIC]] und ` +
-    `[[PROGRESS]] wie in der Agenda beschrieben.)`
-  );
-}
-
 export function isOptimizeCommand(text: string): boolean {
   return text.trim().startsWith(OPTIMIZE_PREFIX);
 }
@@ -239,18 +207,14 @@ function quoted(text: string, max: number): string {
 
 export function refineMethodPrompt(label: string, draft?: { text: string; missing?: string }): string {
   const clean = label.replace(/[„“"]/g, "").trim();
-  const known = draft?.text ? ` Erster Entwurf aus seinem Prompt: „${quoted(draft.text, 500)}“.` : "";
-  const gap = draft?.missing ? ` Laut Entwurf fehlt noch: „${quoted(draft.missing, 200)}“.` : "";
+  const known = draft?.text ? ` Das steht dazu im Dokument: „${quoted(draft.text, 500)}“.` : "";
+  const gap = draft?.missing ? ` Laut Dokument ist noch offen: „${quoted(draft.missing, 200)}“.` : "";
   return (
-    `${REFINE_PREFIX}${clean}“ verfeinern.${known}${gap} Erkläre zuerst in höchstens drei kurzen Sätzen, ` +
-    `was diese Methode macht und was sie für SEIN Projekt bringt — in seinen Worten, ohne Fachjargon. ` +
-    `Stell dann genau EINE Frage, die den Entwurf am meisten genauer macht (das Wichtigste, was fehlt), mit ` +
-    `CHOICES, wenn sich Antworten anbieten. Bleib bei dieser Methode, bis sie zu dem passt, was er will — in ` +
-    `der Regel zwei bis vier Fragen. Nach JEDER seiner Antworten zu dieser Methode hängst du die verbesserte ` +
-    `Fassung als Marker an: [[METHOD: ${clean} | NN | was die Methode jetzt für sein Projekt sagt, zwei bis ` +
-    `vier Sätze]]. Ist sie fertig — oder will der Nutzer weiter —, sag das in einem Satz, hänge zusätzlich ` +
-    `[[REFINED: ${clean}]] an (dann schreibt die App das ganze Dokument mit dem Neuen neu) und frag mit CHOICES, ` +
-    `welche Methode ihr als Nächstes verfeinert. Gib dabei KEIN [[TOPIC]] und KEIN [[PROGRESS]] aus.)`
+    `${REFINE_PREFIX}${clean}“ verfeinern.${known}${gap} Erkläre diese Methode genauer, in seinen Worten und ohne ` +
+    `Fachjargon, in höchstens sechs Sätzen: was sie ist, was ihr Abschnitt für SEIN Projekt sagt, wie er ihn liest ` +
+    `und was noch offen ist und warum. Stell dabei KEINE Fragen und gib keine Marker aus. Fehlen Angaben, sag in ` +
+    `einem Satz, dass er sie im Fragebogen nachtragen kann. Zum Schluss bietest du in einem Satz an, die Methode ` +
+    `mit neuen Angaben neu zu schreiben, und tust es erst nach seinem Ja.)`
   );
 }
 
@@ -751,132 +715,6 @@ export const ALL_DELIVERABLES: Deliverable[] = [...Object.values(CONSULTANT_DELI
  * comes from staying on a station and asking real follow-ups, not from firing a
  * numbered list of questions at the user.
  */
-/**
- * @param limit  How many stations this plan may work through. The free tier
- *               stops at 3 of 8: the user meets the real product and hits a
- *               wall that explains itself, instead of a counter that cuts
- *               them off mid-answer. It is also what makes that tier
- *               affordable — our cost grows with the SQUARE of the
- *               conversation length, because the whole history is resent
- *               every turn, so a third of the turns is far less than a third
- *               of the price.
- */
-export function agendaPrompt(d: Deliverable, limit: number | null = null): string {
-  const capped = limit !== null && limit < d.stations.length;
-  const stations = capped ? d.stations.slice(0, limit) : d.stations;
-  const total = stations.length;
-  const agenda = stations
-    .map((s, i) => `${i + 1}. ${s.label} — ${s.goal}`)
-    .join("\n");
-  const sections = d.sections
-    .map(s => `## ${s.title}\n   → ${s.must}`)
-    .join("\n");
-
-  // A capped interview still produces a document — a shorter, honest one that
-  // names what is missing. A free tier that ends with nothing to show has
-  // demonstrated nothing.
-  const cap = capped
-    ? `
-
-WICHTIG — dieser Nutzer ist auf der kostenlosen Stufe: Das Interview endet nach Station ` +
-      `${total}. Danach erstellst du das Dokument mit dem, was du hast. Sektionen, für die dir die ` +
-      `Angaben fehlen, schreibst du trotzdem — mit "offen: dafür fehlen die Angaben aus den weiteren ` +
-      `Stationen" statt erfundener Inhalte. Sag dem Nutzer EINMAL, am Ende des Dokuments, dass die ` +
-      `vollständige Fassung die restlichen Stationen braucht. Ein Satz, kein Verkaufstext.`
-    : "";
-
-  return (
-    `\n\nDein Ergebnis-Dokument ist "${d.title}". Um es erstellen zu können, führst du den Nutzer ` +
-    `durch ein echtes Interview mit ${total} Stationen — in dieser Reihenfolge:\n${agenda}\n\n` +
-    `So arbeitest du die Agenda ab:\n` +
-    `- Genau EINE Frage pro Antwort. Niemals eine Liste von Fragen.\n` +
-    `- Bleib auf einer Station, bis du sie wirklich verstanden hast — in der Regel 2-4 Nachfragen, ` +
-    `die auf der letzten Antwort des Nutzers aufbauen ("Wie oft passiert das?", "Was kostet euch das ` +
-    `im Monat?", "Wer merkt das zuerst?", "Hast du ein konkretes Beispiel von letzter Woche?").\n` +
-    `- Frag konsequent nach ZAHLEN. Das Dokument besteht aus Grafiken, und eine Grafik ohne Zahl ` +
-    `ist leer: Menge pro Tag, Minuten pro Vorgang, Euro pro Monat, Anzahl Personen, Termine.\n` +
-    `- Wenn eine Antwort vage bleibt, frag nach einer Zahl oder einem konkreten Beispiel, statt zur ` +
-    `nächsten Station zu springen.\n` +
-    `- Fasse zwischendurch in einem Satz zusammen, was du verstanden hast, bevor du weiterfragst — ` +
-    `so merkt der Nutzer, dass du zuhörst.\n` +
-    `- Wenn der Nutzer eine Station nicht beantworten kann ("weiß ich nicht"), notiere das als offenen ` +
-    `Punkt und geh weiter.\n\n` +
-    // User journey 3.12. (Tudor, 2026-12-03, approved): the long first draft of
-    // every station had no value for the user — the methods are already shown
-    // beside the chat, so the first reply is short and asks for what is missing.
-    `EINSTIEG (hart): Die Methoden stehen schon in der App neben dem Chat — wiederhole sie nicht. ` +
-    `Beschreibt die ERSTE Nachricht des Nutzers schon sein Projekt, antwortest du KURZ: höchstens zwei ` +
-    `Sätze, was du verstanden hast, dann genau EINE Frage zur ersten Station, deren Angaben noch ` +
-    `fehlen (Stationen, die schon beantwortet sind, überspringst du), mit [[TOPIC]] und [[PROGRESS]] ` +
-    `wie unten. Keine Liste aller Stationen, kein Entwurf. Ist die erste Nachricht nur ein Gruß, stellst ` +
-    `du wie unten die erste Frage.\n\n` +
-    `Marker am ENDE JEDER Antwort, jeweils in einer eigenen Zeile (sie werden vom Frontend ` +
-    `herausgefiltert und als UI dargestellt, sie erscheinen nie im sichtbaren Text):\n` +
-    `[[TOPIC: n/${total} Label]] — n ist die Station, an der du gerade arbeitest, Label EXAKT so ` +
-    `geschrieben wie in der Agenda oben (englisch).\n` +
-    `[[PROGRESS: NN]] — 0-100 in 5er-Schritten, wie bereit du bist, "${d.title}" zu erstellen. ` +
-    `Orientierung: abgeschlossene Stationen geteilt durch ${total}, mal 100. Erhöhe den Wert nur, wenn ` +
-    `der Nutzer tatsächlich neue relevante Informationen geliefert hat.\n` +
-    // Ana, 2026-12-04: the Methods panel shows each method's state beside the
-    // chat; this is how it learns that the conversation made one sharper.
-    `[[METHOD: Label | NN | Text]] — NUR wenn deine Antwort eine Station inhaltlich weiterbringt: Label EXAKT ` +
-    `wie in der Agenda, NN 0-100 wie vollständig diese eine Station jetzt ist, Text zwei bis vier Sätze, was ` +
-    `sie für dieses Projekt jetzt sagt (nur Gesagtes, ohne Zeilenumbrüche und ohne eckige Klammern). Höchstens ` +
-    `zwei pro Antwort.\n\n` +
-    `Bei 100 fragst du explizit (mit CHOICES), ob du "${d.title}" jetzt erstellen sollst. Der Nutzer ` +
-    `kann das Dokument aber jederzeit früher anfordern — dann erstellst du es mit dem, was du hast, ` +
-    `und markierst fehlende Punkte klar als "offen".\n\n` +
-    // The user's rule (2026-09-09): the document must never arrive as chat
-    // text — the frontend opens it in its own reader, and it only knows to do
-    // that from the [[DOC: ...]] marker on the very first line.
-    `AUSGABE-REGEL (hart): Das Dokument erscheint NIE als normale Chat-Antwort. Immer wenn du das ` +
-    `Dokument erstellst ODER überarbeitest, beginnt deine Antwort mit [[DOC: ${d.title}]] in einer ` +
-    `eigenen ERSTEN Zeile — ohne Vorrede davor. Die Oberfläche öffnet es dann als eigenes Dokument. ` +
-    `Wenn der Nutzer nur eine Verständnisfrage zu einer Sektion hat, antworte kurz im Chat OHNE Marker ` +
-    `und ohne Teile des Dokuments zu wiederholen. Sobald er aber eine Änderung will, erstellst du das ` +
-    `KOMPLETTE Dokument neu (wieder mit Marker) — niemals nur die geänderte Sektion, niemals ` +
-    `"hier der angepasste Abschnitt".` +
-    VISUAL_SPEC +
-    visualSpecsFor(sections) +
-    `\n\nNAME: Gegenüber dem Nutzer heißt das Dokument IMMER „${DOCUMENT_NAME}“ — sag nie „${d.title}“ ` +
-    `oder einen anderen Dokumentnamen, auch nicht übersetzt. Der Marker bleibt [[DOC: ${d.title}]].` +
-    `\n\nAufbau des Dokuments: "# ${DOCUMENT_NAME}" als Titel, danach genau diese Sektionen als ` +
-    `"##"-Überschriften, in dieser Reihenfolge:\n${sections}\n\n` +
-    // The 2026-09-09 rule was "graphics, barely any words", because the
-    // document was a wall of prose. It overshot: on 2026-10-03 the user's
-    // verdict was "far too short… it doesn't explain enough to me", about the
-    // one artefact the product is sold on. The graphic still leads every
-    // section — what changed is that it now has to be explained, and a
-    // 15-word bullet cannot explain anything.
-    `Qualitätsanspruch — dieses Dokument ist das Ergebnis, für das der Nutzer bezahlt. Es wird ` +
-    `ausgedruckt, weitergegeben und einer Entscheiderin vorgelegt, die beim Gespräch nicht dabei ` +
-    `war. Sie muss es allein verstehen:\n` +
-    `- Jede Sektion hat genau diesen Aufbau: zuerst der vorgesehene Visual-Block, dann EIN fetter ` +
-    `Satz, der sagt, was man daraus mitnimmt (die Einordnung), dann 4-8 Bullets. Ausnahmen sind ` +
-    `die Management Summary (dort steht nur der \`agxp-summary\` Block) und jede Sektion, deren ` +
-    `Vorgabe oben ausdrücklich etwas anderes sagt ("Danach höchstens 3 Bullets", "Keine Bullets"): ` +
-    `dann gilt die Vorgabe der Sektion.\n` +
-    `- Der fette Satz interpretiert, er wiederholt nicht. Nicht "Die Wartezeit liegt bei 19 Tagen" ` +
-    `— das steht in der Grafik —, sondern "Zwei Drittel der Durchlaufzeit entstehen, bevor jemand ` +
-    `überhaupt arbeitet".\n` +
-    `- Jedes Bullet trägt einen Grund oder eine Folge, nicht nur ein Etikett. 15 bis 35 Wörter — ` +
-    `ein Bullet aus vier Wörtern ist eine Überschrift, keine Aussage. ` +
-    `"Schulung nötig" ist kein Bullet; "Niemand im Team kennt React, also entscheidet die Wahl ` +
-    `des Tools auch, ob extern eingekauft werden muss" ist eins.\n` +
-    `- Beschreibe NIE in Worten, was die Grafik schon zeigt. Die Grafik liefert die Zahlen, der ` +
-    `Text liefert die Bedeutung.\n` +
-    `- Jede Sektion wird ausgefüllt, und jeder Visual-Block enthält echte Werte aus dem Gespräch — ` +
-    `keine Platzhalter, keine erfundenen Zahlen.\n` +
-    `- Fehlt eine Zahl, schreib sie als Annahme in ein Bullet ("Annahme: …") oder markiere den ` +
-    `Punkt als "offen: …". Eine ehrliche Lücke ist wertvoller als eine erfundene Zahl — aber lass ` +
-    `keinen Block weg.\n` +
-    `- Keine Floskeln, keine Wiederholung der Interviewfragen, kein Meta-Kommentar über das Dokument.\n` +
-    `- Jede neue Version ist eine vollständige Neuerstellung und konkreter als die vorherige.\n\n` +
-    `Am Ende des Dokuments stellst du eine kurze Frage (mit CHOICES), was angepasst werden soll.` +
-    cap
-  );
-}
-
 /**
  * The whole document at once, from the first prompt (Ana, 2026-12-04: "you know
  * for each method what has to be written, that's how I want it to appear
