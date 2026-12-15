@@ -21,7 +21,7 @@ import { requestMethodDraft } from "@/lib/start-flow";
 import { saveDraft, loadDraft } from "@/lib/method-draft-store";
 import { useWorkflow } from "@/lib/use-workflow";
 import { workflowDeliverable, workflowDraft } from "@/lib/workflow-view";
-import { rerunMethod } from "@/lib/workflow-client";
+import { answerQuestionnaire, rerunMethod } from "@/lib/workflow-client";
 import { MethodsPanel } from "@/components/layout/methods-panel";
 import { RightTabs, type RightView } from "@/components/layout/right-tabs";
 import { ChatTour } from "@/components/layout/chat-tour";
@@ -553,6 +553,8 @@ export function NewTaskScreen({ projectId }: { projectId?: string }) {
           headExtra={role === "consultant" && foldedSide ? sidePills() : undefined}
           topRow={role === "coach" ? sideTabs : undefined}
           openingMessage={role === "consultant" && opening ? opening : undefined}
+          questionnaire={role === "consultant" ? workflow?.questionnaire ?? null : null}
+          onAnswerQuestionnaire={role === "consultant" && workflow && project ? (round, answers) => answerQuestionnaire(project.id, round, answers) : undefined}
           onOpeningSent={role === "consultant" ? () => setOpening(null) : undefined}
           ask={role === "coach" ? ask : undefined}
           // The document card moves to the Methods panel while that is on

@@ -10825,6 +10825,80 @@ html.light .ph-view[aria-selected="true"]{ background:#FFFFFF; }
 .wfd-quiet .spinner{ width:11px; height:11px; }
 @media (prefers-reduced-motion:reduce){ .wfd-tools, .wfd-btn{ transition:none; } }
 
+/* The questionnaire in the consultant's chat (2026-12-15), drawn like the
+   question card in Claude and in the app's own colours: one question at a
+   time, answers as numbered rows with a tick or a dot, a last row "Something
+   else" with its own field, Back / Next underneath. It sits below the
+   conversation and never blocks the composer. */
+.cq-wrap{ max-width:min(100%, 560px); }
+.cq-hello p{ margin:0; }
+.cq-note .txt{ display:flex; align-items:center; gap:8px; font-size:var(--text-xs); color:var(--muted-foreground); }
+.cq-note .spinner{ width:11px; height:11px; }
+.cq{
+  margin:var(--sp-3) 0 0; padding:var(--sp-4); box-sizing:border-box; width:100%;
+  border:1px solid var(--border-strong); border-radius:var(--radius-md);
+  background:var(--card); color:var(--foreground);
+}
+.cq-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); margin:0 0 var(--sp-3); }
+.cq-tag{
+  padding:2px 9px; border-radius:var(--radius-pill); font-size:11px; font-weight:600; line-height:1.5;
+  color:var(--foreground); background:color-mix(in srgb, var(--primary-soft) 20%, transparent);
+}
+.cq-nav{ display:inline-flex; gap:4px; }
+.cq-arrow{
+  width:26px; height:26px; display:inline-grid; place-items:center; padding:0; border:1px solid var(--border);
+  border-radius:var(--radius-sm); background:transparent; color:var(--foreground); font:inherit; font-size:16px; line-height:1; cursor:pointer;
+}
+.cq-arrow:disabled{ opacity:.35; cursor:default; }
+.cq-q{ margin:0; font-size:var(--text-base, 15px); line-height:1.4; font-weight:600; color:var(--foreground); }
+.cq-why{ margin:4px 0 0; font-size:var(--text-xs); line-height:1.5; color:var(--muted-foreground); }
+.cq-opts{ list-style:none; margin:var(--sp-3) 0 0; padding:0; display:grid; gap:6px; }
+.cq-opt{
+  display:flex; align-items:center; gap:10px; width:100%; box-sizing:border-box; padding:9px 12px; text-align:left;
+  border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--background);
+  font:inherit; font-size:var(--text-sm); line-height:1.4; color:var(--foreground); cursor:pointer;
+  transition:background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+.cq-opt[aria-checked="true"], .cq-other.is-on{
+  border-color:var(--primary-soft); background:color-mix(in srgb, var(--primary-soft) 14%, var(--background));
+}
+.cq-n{
+  flex:none; width:22px; height:22px; display:inline-grid; place-items:center; border-radius:var(--radius-xs);
+  font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--muted-foreground); background:var(--tint-1, var(--accent));
+}
+.cq-opt-t{ flex:1; min-width:0; overflow-wrap:anywhere; }
+.cq-mark{ flex:none; width:16px; height:16px; border:1.5px solid var(--border-strong); background:transparent; box-sizing:border-box; }
+.cq-mark.is-radio{ border-radius:50%; }
+.cq-mark.is-check{ border-radius:4px; }
+.cq-opt[aria-checked="true"] .cq-mark{ border-color:var(--primary-soft); background:var(--primary-soft); box-shadow:inset 0 0 0 3px var(--card); }
+.cq-opt[aria-checked="true"] .cq-mark.is-check{ box-shadow:none; }
+.cq-opt[aria-checked="true"] .cq-mark.is-check::after{
+  content:""; display:block; width:4px; height:8px; margin:1px 0 0 4.5px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.cq-other{ cursor:text; }
+.cq-other-in, .cq-text{
+  flex:1; min-width:0; border:0; outline:0; background:transparent; font:inherit; font-size:var(--text-sm); color:var(--foreground);
+}
+.cq-other-in::placeholder, .cq-text::placeholder{ color:var(--muted-foreground); }
+.cq-text{
+  display:block; width:100%; box-sizing:border-box; margin:var(--sp-3) 0 0; padding:9px 12px; resize:vertical; line-height:1.5;
+  border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--background);
+}
+.cq-foot{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); margin:var(--sp-4) 0 0; }
+.cq-skip{ padding:4px 0; border:0; background:none; font:inherit; font-size:var(--text-xs); color:var(--muted-foreground); cursor:pointer; }
+.cq-skip:hover:not(:disabled){ color:var(--foreground); text-decoration:underline; }
+.cq-primary{
+  display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border:none; border-radius:var(--radius-sm);
+  background:var(--primary); color:#fff; font:inherit; font-size:var(--text-xs); font-weight:600; cursor:pointer;
+}
+.cq-primary:disabled{ opacity:.45; cursor:default; }
+.cq-primary .spinner{ width:10px; height:10px; }
+.cq-err{ margin:var(--sp-2) 0 0; font-size:var(--text-xs); color:var(--destructive); }
+.cq-arrow:focus-visible, .cq-opt:focus-visible, .cq-skip:focus-visible, .cq-primary:focus-visible, .cq-text:focus-visible,
+.cq-other:focus-within{ outline:2px solid var(--ring, var(--primary-soft)); outline-offset:1px; }
+@media (hover:hover) and (pointer:fine){ .cq-opt:hover:not(:disabled){ border-color:color-mix(in srgb, var(--primary-soft) 55%, var(--border)); } }
+@media (prefers-reduced-motion:reduce){ .cq-opt{ transition:none; } }
+
 /* =============================================================================
    APP SHELL — the installed app on a phone (2026-12-11)
 

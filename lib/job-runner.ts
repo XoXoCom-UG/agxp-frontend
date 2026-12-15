@@ -11,13 +11,16 @@ import { MAX_PLAN_ATTEMPTS } from "@/lib/plan-validation";
 import { methodModulePrompt, moduleRefusal, cleanUpstream } from "@/lib/method-modules";
 import { draftSource } from "@/lib/method-draft";
 import {
-  CONTEXT_MAX_OUTPUT, MODULE_MAX_OUTPUT, PLANNER_INPUT_CHARS, PLANNER_MAX_OUTPUT,
-  buildContext, contextContent, emptySpent, moduleContent, planProject, runModule,
+  CONTEXT_MAX_OUTPUT, MODULE_MAX_OUTPUT, PLANNER_INPUT_CHARS, PLANNER_MAX_OUTPUT, REVIEW_INPUT_CHARS, REVIEW_MAX_OUTPUT,
+  buildContext, contextContent, emptySpent, moduleContent, planProject, reviewQuestionnaire, runModule, tryBuildContext,
 } from "@/lib/ai-steps";
+import {
+  MAX_ROUNDS, answersText, applyReview, newRound, phase, seedFromMissing, type Questionnaire, type ReviewVerdict,
+} from "@/lib/questionnaire";
 import {
   byId, executionFor, jobRows, judgeResult, methodRows, moduleNotes, type MethodStatus,
 } from "@/lib/workflow-plan";
-import { kickRunner } from "@/lib/workflow-server";
+import { kickRunner, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
 import type { StartInput } from "@/lib/workflow-server";
 
 /**
@@ -38,6 +41,11 @@ import type { StartInput } from "@/lib/workflow-server";
  *             and reused on a retry, so a retry never pays twice.
  *   method    one method module; its result is validated, saved, and only then
  *             shown — "completed", or "preliminary" with what it lacks.
+ *   review    (a plan job with payload.step "review", queued when the person
+ *             answers a questionnaire round, lib/questionnaire.ts) rebuilds the
+ *             context from the prompt plus the answers, asks the model whether
+ *             that is enough or one more round is needed, and when the
+ *             questionnaire is finished queues the methods the answers affect.
  *
  * Every model call takes a lease like any other (beginAiCall); an account that
  * is busy defers the job without using up an attempt. A failed method fails
@@ -145,7 +153,8 @@ async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, 
   const meter: Meter = { spent: emptySpent(), estimated: 0 };
   let result: Outcome;
   try {
-    result = job.kind === "plan" ? await planJob(db, anthropic, job, meter)
+    result = job.kind === "plan"
+      ? (job.payload.step === "review" ? await reviewJob(db, anthropic, job, meter) : await planJob(db, anthropic, job, meter))
       : job.kind === "method" ? await methodJob(db, anthropic, job, meter)
         : { outcome: "failed", error: "Research is not available yet." };
   } catch (err) {
@@ -182,6 +191,9 @@ async function afterJob(db: SupabaseClient, job: Job, result: Outcome, status: s
         : { status: "queued", error: result.outcome === "defer" ? null : result.error ?? null, updated_at: now })
         .eq("project_id", job.project_id).eq("method_id", methodId);
     }
+  } else if (job.kind === "plan" && job.payload.step === "review") {
+    // An evaluation that could not run must not leave the round waiting for ever.
+    if (final) await abandonReview(db, job);
   } else if (job.kind === "plan" && final) {
     await db.from("agxp_project_workflows").update({ status: "failed", error: result.error ?? "The plan could not be made.", updated_at: now })
       .eq("project_id", job.project_id);
@@ -312,7 +324,120 @@ async function planJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
   if (project?.status === "Planning") {
     await db.from("agxp_projects").update({ status: "In Progress" }).eq("id", job.project_id).eq("status", "Planning");
   }
+
+  // The methods are on their way; the follow-up questions come next. Optional:
+  // whatever goes wrong here never fails the plan.
+  await firstRound(db, anthropic, job, meter, context, plan, rows.map(r => ({ id: r.method_id, name: r.name })))
+    .catch(err => console.error("[jobs] the questionnaire was not made:", err));
   return { outcome: "done" };
+}
+
+/* ------------------------------- the questionnaire ------------------------------ */
+
+/** What a second lease's work adds to the job's own tally, so the job shows its whole cost once. */
+function addSpent(into: Meter, other: Meter) {
+  const total = usageMicroUsd(into.spent) + usageMicroUsd(other.spent);
+  into.spent.input += other.spent.input;
+  into.spent.output += other.spent.output;
+  into.spent.cacheRead += other.spent.cacheRead;
+  into.spent.cacheWrite += other.spent.cacheWrite;
+  into.spent.microUsd = total;
+  into.estimated += other.estimated;
+}
+
+/**
+ * Round 1 (team meeting 2026-12-11: a questionnaire instead of the interview).
+ * Written once: when the column already has a value — even an empty one, "the
+ * prompt was sufficient" — a retry leaves it alone. If the model cannot be
+ * asked (busy account, off schema), the plan's own open points become the questions.
+ */
+async function firstRound(
+  db: SupabaseClient, anthropic: Anthropic, job: Job, meter: Meter,
+  context: ProjectContext, plan: CheckedPlan, methods: { id: string; name: string }[],
+) {
+  const { data: has } = await db.from("agxp_project_workflows").select("questionnaire").eq("project_id", job.project_id).maybeSingle();
+  if (!has || has.questionnaire) return; // no column yet (migration 0041), or already made
+  const open = plan.missingInformation.map(m => m.question);
+  const mine: Meter = { spent: emptySpent(), estimated: 0 };
+  let verdict: ReviewVerdict | null = null;
+  try {
+    const reserve = reserveMicroUsd(estimateInputTokens({ chars: REVIEW_INPUT_CHARS }), REVIEW_MAX_OUTPUT);
+    const lease = await admit(job.owner_id, "plan", reserve, mine);
+    try {
+      verdict = await reviewQuestionnaire(anthropic, { context, methods, open, q: null, round: 1 }, mine.spent, AbortSignal.timeout(JOB_TIMEOUT_MS));
+    } finally {
+      await settle(lease, mine.spent);
+    }
+  } catch (err) {
+    // Busy or refused: the plan's own points, below. A cut-off is not an error here either.
+    if (!(err instanceof Deferred || err instanceof Refused)) console.error("[jobs] the questions could not be asked:", err);
+  }
+  addSpent(meter, mine);
+  const ids = methods.map(m => m.id);
+  const questions = verdict ? verdict.questions : seedFromMissing(plan.missingInformation, ids);
+  const q: Questionnaire = { rounds: questions.length ? [newRound(1, questions, new Date().toISOString())] : [] };
+  await writeQuestionnaire(db, job.project_id, q);
+}
+
+/**
+ * The evaluation after a round was answered: the context is rebuilt from the
+ * prompt plus every answer (so the consultant and the methods read it), then
+ * the model says enough or asks one more short round. With no round left open,
+ * the methods the answers affect are queued — once.
+ */
+async function reviewJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter: Meter): Promise<Outcome> {
+  const roundNo = Number(job.payload.round);
+  const [{ data: wf }, q] = await Promise.all([
+    db.from("agxp_project_workflows").select("input, context").eq("project_id", job.project_id).maybeSingle(),
+    readQuestionnaire(db, job.project_id),
+  ]);
+  if (!wf) throw new Refused("The project's workflow is missing.");
+  const round = q?.rounds.find(r => r.round === roundNo);
+  if (!q || !round || round.status !== "reviewing") return { outcome: "done" }; // already evaluated: nothing twice
+
+  const input = wf.input as StartInput;
+  const before = (wf.context ?? null) as ProjectContext | null;
+  const { data: rows } = await db.from("agxp_project_methods").select("method_id, name, missing, limitations")
+    .eq("project_id", job.project_id).order("position");
+  const methods = (rows ?? []).map(r => ({
+    id: String(r.method_id), name: String(r.name),
+    missing: [...(Array.isArray(r.missing) ? r.missing : []), ...(Array.isArray(r.limitations) ? r.limitations : [])]
+      .filter((x): x is string => typeof x === "string" && !x.startsWith("Not written yet")).slice(0, 4),
+  }));
+
+  const reserve =
+    reserveMicroUsd(estimateInputTokens({ chars: contextSystemPrompt().length + contextContent(input.text).length + answersText(q).length }), CONTEXT_MAX_OUTPUT) +
+    reserveMicroUsd(estimateInputTokens({ chars: REVIEW_INPUT_CHARS }), REVIEW_MAX_OUTPUT);
+  const lease = await admit(job.owner_id, "plan", reserve, meter);
+  const signal = AbortSignal.timeout(JOB_TIMEOUT_MS);
+  let verdict: ReviewVerdict | null = null;
+  try {
+    // The context from the prompt plus the answers; its description stays what the person first wrote.
+    const rebuilt = await tryBuildContext(anthropic, { ...input, text: `${input.text}\n\n${answersText(q)}` }, meter.spent, signal);
+    const context: ProjectContext | null = rebuilt ? { ...rebuilt, description: input.text, source: input.source } : before;
+    if (rebuilt) {
+      await db.from("agxp_project_workflows").update({ context, updated_at: new Date().toISOString() }).eq("project_id", job.project_id);
+    }
+    // The last round is never followed by another: no need to ask the model.
+    if (context && round.round < MAX_ROUNDS) {
+      verdict = await reviewQuestionnaire(anthropic, { context, methods, q, round: round.round + 1 }, meter.spent, signal);
+    }
+  } finally {
+    await settle(lease, meter.spent);
+  }
+
+  const next = applyReview(q, roundNo, verdict ?? { enough: true, note: "", questions: [] }, new Date().toISOString());
+  if (!(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
+  if (phase(next) === "finished") await queueQuestionnaireReruns(db, job.owner_id, job.project_id, next);
+  return { outcome: "done" };
+}
+
+/** A review that failed for good (the account's budget, an unreadable project): the round closes, nothing else happens. */
+async function abandonReview(db: SupabaseClient, job: Job) {
+  const q = await readQuestionnaire(db, job.project_id);
+  const round = q?.rounds.find(r => r.round === Number(job.payload.round));
+  if (!q || !round || round.status !== "reviewing") return;
+  await writeQuestionnaire(db, job.project_id, { rounds: q.rounds.map(r => (r === round ? { ...r, status: "done" as const } : r)) });
 }
 
 /* ---------------------------------- method --------------------------------- */
@@ -352,7 +477,9 @@ async function methodJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
   const source = job.payload.source === "conversation"
     ? (await conversationText(db, job.project_id)) || (wf.input as StartInput).text
     : (wf.input as StartInput).text;
-  const content = moduleContent(source, upstream, moduleNotes(m, missingResearch));
+  // What the person answered to the follow-up questions is part of what they said.
+  const answers = answersText(await readQuestionnaire(db, job.project_id));
+  const content = moduleContent(answers ? `${source}\n\n${answers}` : source, upstream, moduleNotes(m, missingResearch));
 
   const reserve = 2 * reserveMicroUsd(estimateInputTokens({ chars: methodModulePrompt(m).length + content.length }), MODULE_MAX_OUTPUT);
   const lease = await admit(job.owner_id, "method", reserve, meter);

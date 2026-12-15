@@ -11,6 +11,7 @@ import { byId, type MethodStatus } from "@/lib/workflow-plan";
 import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-view";
 import type { MethodDraft } from "@/lib/method-draft";
 import type { ResearchAgentId } from "@/lib/method-sources";
+import { affectedMethodIds, asQuestionnaire, type Questionnaire } from "@/lib/questionnaire";
 
 /**
  * The durable side of Start (Ana, 2026-12-11): everything here writes with the
@@ -187,6 +188,56 @@ export async function enqueueMethodRun(input: {
   return true;
 }
 
+/* ------------------------------- the questionnaire ------------------------- */
+
+/**
+ * The project's questionnaire (migration 0041), or null when there is none —
+ * and also when the column does not exist yet: a deployment that runs before
+ * the migration only lacks the questionnaire, nothing else breaks.
+ */
+export async function readQuestionnaire(db: SupabaseClient, projectId: string): Promise<Questionnaire | null> {
+  const { data, error } = await db.from("agxp_project_workflows").select("questionnaire").eq("project_id", projectId).maybeSingle();
+  if (error) {
+    if (!/questionnaire/i.test(error.message)) console.error("[questionnaire] could not read:", error.message);
+    return null;
+  }
+  return asQuestionnaire(data?.questionnaire);
+}
+
+/** Saves it; false (logged) when that did not work — the caller carries on without it. */
+export async function writeQuestionnaire(db: SupabaseClient, projectId: string, q: Questionnaire): Promise<boolean> {
+  const { error } = await db.from("agxp_project_workflows")
+    .update({ questionnaire: q, updated_at: new Date().toISOString() }).eq("project_id", projectId);
+  if (error) console.error("[questionnaire] could not save:", error.message);
+  return !error;
+}
+
+/** Queues the evaluation of an answered round (lib/job-runner.ts reviewJob); the same round queues it once. */
+export async function queueReview(db: SupabaseClient, owner: string, projectId: string, round: number): Promise<boolean> {
+  const { error } = await db.from("agxp_jobs").upsert({
+    project_id: projectId, owner_id: owner, key: `review:${round}`, kind: "plan",
+    payload: { step: "review", round }, priority: 1,
+  }, { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) console.error("[questionnaire] could not queue the review:", error.message);
+  return !error;
+}
+
+/**
+ * Once the questionnaire is finished: the methods the answers touch are
+ * written again (they read the answers from the workflow row, so the rerun
+ * needs nothing else). Idempotent by round: the same round queues each once.
+ */
+export async function queueQuestionnaireReruns(db: SupabaseClient, owner: string, projectId: string, q: Questionnaire): Promise<number> {
+  const { data } = await db.from("agxp_project_methods").select("method_id").eq("project_id", projectId);
+  const ids = affectedMethodIds(q, (data ?? []).map(r => String(r.method_id)));
+  const key = `q${q.rounds.length}`;
+  let queued = 0;
+  for (const methodId of ids) {
+    if (await enqueueMethodRun({ projectId, owner, methodId, key, source: "input", reason: "Rewritten with the answers to the questionnaire." })) queued++;
+  }
+  return queued;
+}
+
 /* ------------------------------ the status read ---------------------------- */
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -204,6 +255,7 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
     db.from("agxp_project_methods").select("method_id, name, priority, reason, supported_decision, status, sections, missing, limitations, error, research_agents, result_version").eq("project_id", projectId).order("position"),
   ]);
   if (wf.error || !wf.data) return null;
+  const questionnaire = await readQuestionnaire(db, projectId);
   const plan = (wf.data.plan ?? null) as { consultingFocus?: unknown } | null;
   const missing = Array.isArray(wf.data.missing_information) ? wf.data.missing_information : [];
   return {
@@ -214,6 +266,7 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
     consultingFocus: asList(plan?.consultingFocus),
     missingInformation: missing.filter((x: unknown): x is { field: string; question: string; affectedMethods: string[] } =>
       !!x && typeof x === "object" && typeof (x as { question?: unknown }).question === "string"),
+    questionnaire,
     methods: (methods.data ?? []).map((r): MethodView => ({
       methodId: r.method_id,
       name: r.name,

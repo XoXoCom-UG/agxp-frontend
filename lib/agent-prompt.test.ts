@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { systemPrompt, experiencePrompt, LANGUAGE_RULE } from "./agent-prompt.ts";
+import { systemPrompt, experiencePrompt, baseConsultantPrompt, LANGUAGE_RULE } from "./agent-prompt.ts";
 
 const prompt = (kind?: string | null, role: "consultant" | "coach" = "consultant") =>
   systemPrompt(role, "Kara", [], undefined, null, kind);
@@ -117,4 +117,14 @@ test("the language rule closes every prompt, for every role", () => {
 test("no shared projects yet reads as a first meeting", () => {
   assert.match(experiencePrompt({ projects: 0 }), /ERSTEN MAL/);
   assert.doesNotMatch(experiencePrompt({ projects: 0 }), /schon/);
+});
+
+test("the dynamic consultant answers and explains; the app's questionnaire asks (2026-12-15)", () => {
+  const p = baseConsultantPrompt("Mira");
+  assert.match(p, /KEIN Interview/);
+  assert.match(p, /KEINE Fragen/);
+  assert.match(p, /Fragebogen/);
+  // It is never told to keep asking until it understands, as the typed consultant is.
+  assert.doesNotMatch(p, /fragst nach, bis/);
+  assert.doesNotMatch(p, /IMMER nur EINE Frage/);
 });

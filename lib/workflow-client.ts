@@ -67,6 +67,24 @@ export async function rerunMethod(projectId: string, methodId: string): Promise<
 }
 
 /**
+ * Sends one round of the follow-up questions: the answers (question id → what
+ * was picked or written), or nothing to skip it. The server evaluates them as
+ * a job; the screen learns of the outcome through the workflow's own changes.
+ */
+export async function answerQuestionnaire(projectId: string, round: number, answers: Record<string, string[]> | null): Promise<void> {
+  const auth = await token();
+  const res = await fetch("/api/projects/questionnaire", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` },
+    body: JSON.stringify(answers ? { projectId, round, answers } : { projectId, round, skip: true }),
+  }).catch(() => null);
+  if (!res?.ok) {
+    const json = await res?.json().catch(() => null) as { error?: string } | null;
+    throw new WorkflowError(json?.error || "Your answers could not be sent. Try again.", "server");
+  }
+}
+
+/**
  * Calls `onChange` whenever a row of this project's workflow or methods
  * changes. Returns the unsubscribe.
  */

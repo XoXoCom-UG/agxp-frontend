@@ -26,6 +26,8 @@ import { useT } from "@/lib/language";
 import { ChatHead } from "@/components/layout/chat/chat-head";
 import { ChatComposer } from "@/components/layout/chat/chat-composer";
 import { ChatMessage, ChatStreaming } from "@/components/layout/chat/chat-message";
+import { ChatQuestionnaire } from "@/components/layout/chat/chat-questionnaire";
+import type { Questionnaire } from "@/lib/questionnaire";
 
 const OPENING: Record<AgentType, string> = {
   consultant: "Hey, what can I do for you today?",
@@ -50,7 +52,7 @@ function hasFinePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
 }
 
-export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise, ask }: {
+export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer, idle = false, unread = false, keyboardActive = true, headExtra, hideRail = false, topRow, openingMessage, onOpeningSent, questionnaire, onAnswerQuestionnaire, onProjectNamed, onActivity, onOpenDoc, onChangeAgent, onSnapshot, onFocusPanel, onMinimise, ask }: {
   project: Project; role: AgentType; agent: Agent;
   /** How many of the user's projects this agent has worked on, this one included. */
   projectCount?: number;
@@ -92,6 +94,10 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
    *  when the conversation is empty and has been read. */
   openingMessage?: string;
   onOpeningSent?: () => void;
+  /** The follow-up questionnaire of a workflow project (2026-12-15): drawn in the
+   *  consultant's chat, below the conversation, until it is answered or skipped. */
+  questionnaire?: Questionnaire | null;
+  onAnswerQuestionnaire?: (round: number, answers: Record<string, string[]> | null) => Promise<void>;
   /** Text selected elsewhere on the screen and handed to the Assistant: "explain"
    *  asks at once, "quote" puts it above the composer for a question of your own. */
   ask?: AskRequest | null;
@@ -527,6 +533,10 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
         {sending && (
           <ChatStreaming streamText={streamText} agentName={shownAgent.name}
             docTitle={DOCUMENT_NAME} waitingLong={chat.waitingLong} />
+        )}
+
+        {loaded && role === "consultant" && onAnswerQuestionnaire && (
+          <ChatQuestionnaire questionnaire={questionnaire ?? null} onSend={onAnswerQuestionnaire} />
         )}
       </div>
 

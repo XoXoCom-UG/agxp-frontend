@@ -102,7 +102,7 @@ const mv = (over: Partial<MethodView>): MethodView => ({
   sections: [], missing: [], limitations: [], error: null, researchAgents: [], sectionTitles: ["SWOT"], resultVersion: 0, ...over,
 });
 const view = (methods: MethodView[], status: WorkflowView["status"] = "running"): WorkflowView => ({
-  projectId: "p", status, planVersion: 1, error: null, consultingFocus: [], missingInformation: [], methods,
+  projectId: "p", status, planVersion: 1, error: null, consultingFocus: [], missingInformation: [], questionnaire: null, methods,
 });
 
 test("the document shows only persisted results, preliminary ones marked", () => {

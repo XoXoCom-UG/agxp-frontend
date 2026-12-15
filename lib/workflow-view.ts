@@ -14,6 +14,7 @@ import type { Deliverable, DocSection } from "./deliverable-parts.ts";
 import type { DraftState, MethodDraft } from "./method-draft.ts";
 import type { MethodStatus } from "./workflow-plan.ts";
 import type { ResearchAgentId } from "./method-sources.ts";
+import type { Questionnaire } from "./questionnaire.ts";
 
 export type WorkflowStatus = "planning" | "running" | "completed" | "partial" | "failed";
 
@@ -44,6 +45,8 @@ export interface WorkflowView {
   consultingFocus: string[];
   /** Optional requests for more information, from the plan. */
   missingInformation: { field: string; question: string; affectedMethods: string[] }[];
+  /** The follow-up questions (migration 0041); null for none, or before the migration. */
+  questionnaire: Questionnaire | null;
   methods: MethodView[];
 }
 
