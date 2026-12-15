@@ -1,37 +1,36 @@
 -- ===========================================================================
--- AgxP — migrarile 0013, 0014, 0015, 0016 intr-un singur fisier
+-- AgxP — migrations 0013, 0014, 0015, 0016 in a single file
 --
--- Generat din supabase/migrations/. Continutul e copiat din fisierele
--- originale, in ordine, cu O SINGURA modificare, marcata la locul ei in 0014:
--- blocul cu tabela temporara e invelit intr-un `do $copies$ ... $copies$;`,
--- fiindca SQL Editor-ul Supabase nu tine o tabela temporara vie de la o
--- instructiune la alta. SQL-ul dinauntru e neatins.
+-- Generated from supabase/migrations/. The content is copied from the
+-- original files, in order, with ONE SINGLE change, marked in place in 0014:
+-- the block with the temporary table is wrapped in a `do $copies$ ... $copies$;`,
+-- because the Supabase SQL Editor does not keep a temporary table alive from
+-- one statement to the next. The SQL inside is untouched.
 --
--- CUM SE RULEAZA
---   Supabase Studio -> SQL Editor -> lipesti tot -> Run. O singura data,
---   dintr-o bucata: totul e intr-o tranzactie, deci ori intra tot, ori nimic.
---   Daca pica, nu ramane nimic pe jumatate aplicat — trimite-mi eroarea.
+-- HOW TO RUN
+--   Supabase Studio -> SQL Editor -> paste everything -> Run. Only once,
+--   in one piece: it is all in one transaction, so either everything goes in
+--   or nothing does. If it fails, nothing is left half-applied — send me the error.
 --
---   Se poate rula de mai multe ori fara pagube: tabelele si coloanele sunt
---   `if not exists`, functiile `create or replace`, triggerele si politicile
---   se sterg inainte sa fie recreate, iar insert-urile au `on conflict` sau
---   `where not exists`. Copierea agentilor din 0014 se face o singura data:
---   la a doua rulare multimea de copiat e goala.
+--   It can be run several times without harm: tables and columns are
+--   `if not exists`, functions are `create or replace`, triggers and policies
+--   are dropped before being recreated, and the inserts have `on conflict` or
+--   `where not exists`. The agent copying in 0014 happens only once:
+--   on the second run the set to copy is empty.
 --
--- CE PRESUPUNE CA EXISTA DEJA
+-- WHAT IT ASSUMES ALREADY EXISTS
 --   0001 (agents, skills, methods, agent_methods, agent_projects),
---   0003 (agxp_projects, agxp_project_messages) si 0008 (agxp_plan_limits).
---   Nu depinde de 0011 si 0012 — acelea raman de verificat separat.
+--   0003 (agxp_projects, agxp_project_messages) and 0008 (agxp_plan_limits).
+--   It does not depend on 0011 and 0012 — those still have to be checked separately.
 --
--- CE NU E AICI, DELIBERAT
---   seed.sql — incepe cu `delete from agents/methods/skills` si ar sterge
---   metodele puse de 0016 si, prin cascada, agentii creati de useri.
---   URGENT_fix_rls.sql, ensure_policies.sql, fix_create_agent.sql — reparatii
---   de dinainte de 0014; unele slabesc chiar politicile pe care 0014 le strange.
+-- WHAT IS NOT HERE, ON PURPOSE
+--   seed.sql — it starts with `delete from agents/methods/skills` and would delete
+--   the methods added by 0016 and, by cascade, the agents created by users.
+--   URGENT_fix_rls.sql, ensure_policies.sql, fix_create_agent.sql — repairs
+--   from before 0014; some of them even weaken the policies that 0014 tightens.
 --
--- DUPA RULARE
---   Verifica cu supabase/health_check.sql, care acopera 0013 si 0014.
--- ===========================================================================
+-- AFTER RUNNING
+--   Check with supabase/health_check.sql, which covers 0013 and 0014.
 
 begin;
 
@@ -40,36 +39,36 @@ begin;
 -- 0013_project_category_and_cleanup.sql
 -- ---------------------------------------------------------------------------
 
--- AgxP — categorie per proiect si curatarea proiectelor goale (2026-10-13)
+-- AgxP — category per project and cleanup of empty projects (2026-10-13)
 --
--- Doua lucruri din sedinta cu Patryk din 9 oct.:
+-- Two things from the meeting with Patryk on 9 Oct.:
 --
---  1. Istoricul proiectelor se sorteaza si se coloreaza dupa categorie. Pana
---     acum industria nu era stocata nicaieri: se citea din markerele
---     [[INDUSTRY:]] ale mesajelor, scanand pana la 4000 de mesaje la fiecare
---     deschidere a istoricului. Acum agentul o scrie pe rand, odata.
+--  1. The project history is sorted and coloured by category. Until now the
+--     industry was not stored anywhere: it was read from the [[INDUSTRY:]]
+--     markers of the messages, scanning up to 4000 messages every time the
+--     history was opened. Now the agent writes it onto the row, once.
 --
---  2. Un chat deschis fara niciun mesaj nu trebuie sa ramana. Randul se
---     creeaza cand alegi un agent (assignAgent are nevoie de un proiect), deci
---     un start abandonat lasa un proiect gol — si, cum trigger-ul din 0008
---     numara randurile, il lasa si scazut din limita saptamanala.
+--  2. A chat opened without a single message must not linger. The row is
+--     created when you pick an agent (assignAgent needs a project), so an
+--     abandoned start leaves an empty project behind — and, since the trigger
+--     from 0008 counts rows, it also leaves it counted against the weekly limit.
 
 alter table agxp_projects add column if not exists category text;
 
--- Fara index: se filtreaza si se sorteaza pe lista proprie a utilizatorului,
--- care are zeci de randuri, nu milioane.
+-- No index: filtering and sorting happen on the user's own list, which has
+-- dozens of rows, not millions.
 
--- ── proiectele goale ────────────────────────────────────────────────────────
--- security INVOKER, deliberat: stergerea trece prin politica
--- agxp_projects_owner_delete (0003), deci apelantul nu poate atinge proiectele
--- altcuiva chiar daca ar da alt `keep`. Cascada spre mesaje si
--- delete_project_files() din 0011 curata restul.
+-- ── empty projects ──────────────────────────────────────────────────────────
+-- security INVOKER, on purpose: the delete goes through the policy
+-- agxp_projects_owner_delete (0003), so the caller cannot touch anyone else's
+-- projects even if they passed a different `keep`. The cascade to messages and
+-- delete_project_files() from 0011 clean up the rest.
 --
--- Doua conditii pe langa "fara mesaje":
---   * `keep` — proiectul deschis acum pe ecran, care e gol exact cat timp
---     utilizatorul inca scrie primul mesaj;
---   * mai vechi de 2 minute — o a doua fila sau un alt dispozitiv care tocmai
---     a ales un agent nu trebuie sa-si piarda proiectul pe sub picioare.
+-- Two conditions besides "no messages":
+--   * `keep` — the project currently open on screen, which is empty exactly as
+--     long as the user is still typing the first message;
+--   * older than 2 minutes — a second tab or another device that has just
+--     picked an agent must not have its project pulled out from under it.
 create or replace function discard_empty_projects(keep uuid default null)
 returns integer
 language plpgsql
@@ -95,11 +94,11 @@ $$;
 revoke all on function discard_empty_projects(uuid) from public;
 grant execute on function discard_empty_projects(uuid) to authenticated;
 
--- ── un singur proiect, la parasirea ecranului ───────────────────────────────
--- discard_empty_projects de mai sus asteapta 2 minute, deci un start parasit
--- imediat (alegi un agent, apesi "New task") ar ramane pana la urmatoarea
--- curatare. Ecranul de lucru il sterge pe al sau, la iesire, daca nu a primit
--- niciun mesaj. Tot security invoker: nu poate atinge proiectul altcuiva.
+-- ── a single project, when leaving the screen ───────────────────────────────
+-- discard_empty_projects above waits 2 minutes, so a start abandoned
+-- immediately (you pick an agent, press "New task") would stay until the next
+-- cleanup. The workspace screen deletes its own project on exit if it received
+-- no message. Also security invoker: it cannot touch anyone else's project.
 create or replace function discard_empty_project(target uuid)
 returns boolean
 language plpgsql
@@ -129,39 +128,39 @@ grant execute on function discard_empty_project(uuid) to authenticated;
 -- 0014_agents_per_user.sql
 -- ---------------------------------------------------------------------------
 
--- AgxP — fiecare user are agentii lui (2026-10-15)
+-- AgxP — every user has their own agents (2026-10-15)
 --
--- Pana acum `agents` era un catalog comun: politica agents_select_authenticated
--- avea `using (true)`, deci orice user vedea agentii seedati SI pe cei creati de
--- altii (nume, descrieri). Decis cu Ana pe 2026-10-15:
+-- Until now `agents` was a shared catalog: the policy agents_select_authenticated
+-- had `using (true)`, so every user saw the seeded agents AND those created by
+-- others (names, descriptions). Decided with Ana on 2026-10-15:
 --
---   * un user vede doar agentii creati de el; niciun agent nu e comun;
---   * un user nou porneste fara agenti: vede tipurile si isi creeaza agenti
---     din ele;
---   * Free: un singur tip pe rol, cate un agent pe tip. Mid si Max: toate
---     tipurile, pana la 4 agenti pe tip. (lib/plans.ts: agentTypes si
---     agentsPerType; aici e doar copia de aplicare a numarului pe tip.)
+--   * a user sees only the agents they created; no agent is shared;
+--   * a new user starts with no agents: they see the types and create agents
+--     from them;
+--   * Free: one type per role, one agent per type. Mid and Max: all types,
+--     up to 4 agents per type. (lib/plans.ts: agentTypes and agentsPerType;
+--     here is only the enforcement copy of the per-type number.)
 --
--- Ce exista deja ramane la proprietar. Un proiect care foloseste un agent care
--- nu e al proprietarului lui (un agent din catalog, sau unul creat de alt user)
--- primeste o COPIE a agentului, a proprietarului, si e mutat pe ea — istoricul
--- ramane intreg. Agentii din catalog ramasi fara proiecte devin invizibili
--- pentru toti; randurile lor nu se sterg.
+-- What already exists stays with its owner. A project that uses an agent that
+-- is not its owner's (a catalog agent, or one created by another user)
+-- gets a COPY of the agent, owned by the project's owner, and is moved onto
+-- it — the history stays intact. Catalog agents left without projects become
+-- invisible to everyone; their rows are not deleted.
 --
--- Mascota (nivelul) unui agent traieste in browser si se leaga de id-ul lui, deci
--- pentru o copie porneste de la capat; memoria agentului se reconstruieste din
--- proiectele userului, deci ramane.
+-- An agent's mascot (its level) lives in the browser and is tied to its id, so
+-- a copy starts from scratch; the agent's memory is rebuilt from the user's
+-- projects, so it stays.
 
--- Trigger-ul de la pasul 3 foloseste archived_at (0006). Coloana se adauga aici,
--- ca 0014 sa mearga si pe o baza unde 0006 nu a rulat inca; 0006 ramane valabila.
+-- The trigger in step 3 uses archived_at (0006). The column is added here, so
+-- 0014 also works on a database where 0006 has not run yet; 0006 stays valid.
 alter table agents add column if not exists archived_at timestamptz;
 
--- ── 1. copii pentru proiectele care folosesc agentul altcuiva ───────────────
--- NOTA (fisierul combinat): blocul de mai jos e invelit intr-un DO.
--- In SQL Editor-ul Supabase instructiunile nu impart aceeasi sesiune,
--- deci tabela temporara disparea dupa prima ('relation _agent_copies
--- does not exist'). Un DO e o SINGURA instructiune, deci nu se poate
--- rupe. SQL-ul dinauntru e neschimbat, doar indentat.
+-- ── 1. copies for projects that use someone else's agent ────────────────────
+-- NOTE (combined file): the block below is wrapped in a DO.
+-- In the Supabase SQL Editor statements do not share the same session,
+-- so the temporary table disappeared after the first one ('relation _agent_copies
+-- does not exist'). A DO is a SINGLE statement, so it cannot be
+-- split. The SQL inside is unchanged, only indented.
 do $copies$
 begin
   drop table if exists _agent_copies;
@@ -199,9 +198,9 @@ begin
 end
 $copies$;
 
--- ── 2. fiecare vede doar ce e al lui ────────────────────────────────────────
--- Aceleasi nume de politici ca in 0001, ca ensure_policies.sql si
--- fix_create_agent.sql (care le recreeaza dupa nume) sa nu readuca `using (true)`.
+-- ── 2. everyone sees only what is theirs ────────────────────────────────────
+-- Same policy names as in 0001, so that ensure_policies.sql and
+-- fix_create_agent.sql (which recreate them by name) do not bring back `using (true)`.
 drop policy if exists "agents_select_authenticated" on agents;
 create policy "agents_select_authenticated" on agents
   for select to authenticated using (created_by = auth.uid());
@@ -216,18 +215,18 @@ create policy "agent_projects_select_authenticated" on agent_projects
   for select to authenticated
   using (exists (select 1 from agents a where a.id = agent_id and a.created_by = auth.uid()));
 
--- ── 3. limita pe tip, aplicata in baza ──────────────────────────────────────
--- Aceeasi idee ca la proiecte (0008): browserul da mesajul clar, baza tine
--- limita. Numerele sunt duplicate din lib/plans.ts (agentsPerType) si schimbarea
--- unei limite inseamna schimbarea in AMBELE locuri.
+-- ── 3. the per-type limit, enforced in the database ─────────────────────────
+-- Same idea as for projects (0008): the browser gives the clear message, the
+-- database holds the limit. The numbers are duplicated from lib/plans.ts
+-- (agentsPerType) and changing a limit means changing it in BOTH places.
 alter table agxp_plan_limits add column if not exists agents_per_type integer not null default 4;
 update agxp_plan_limits set agents_per_type = 1 where plan = 'free';
 update agxp_plan_limits set agents_per_type = 4 where plan in ('mid', 'max');
 
--- Tipul unui agent e (rol, tagline): tagline-ul e sub-titlul sablonului din
--- lib/agent-types.ts, singura legatura inapoi spre tip. Numarul de TIPURI vizibile
--- pe plan (free: unul pe rol) ramane doar in aplicatie: agentii nu costa tokeni, deci
--- nu e limita care apara bani.
+-- An agent's type is (role, tagline): the tagline is the template's subtitle in
+-- lib/agent-types.ts, the only link back to the type. The number of visible
+-- TYPES per plan (free: one per role) stays in the app only: agents cost no
+-- tokens, so it is not a limit that protects money.
 create or replace function enforce_agent_limit() returns trigger
 language plpgsql
 security definer
@@ -238,9 +237,9 @@ declare
   v_limit integer;
   v_count integer;
 begin
-  -- Randurile fara proprietar (seed, SQL editor) nu apartin nimanui.
+  -- Rows without an owner (seed, SQL editor) belong to nobody.
   if new.created_by is null then return new; end if;
-  -- Arhivarea elibereaza un loc; doar crearea si restaurarea il ocupa.
+  -- Archiving frees a slot; only creating and restoring take one.
   if new.archived_at is not null then return new; end if;
   if tg_op = 'UPDATE' and old.archived_at is null then return new; end if;
 
@@ -276,10 +275,10 @@ create trigger agents_limit
   before insert or update of archived_at on agents
   for each row execute function enforce_agent_limit();
 
--- ── 4. un proiect foloseste doar agentii proprietarului ─────────────────────
--- Ascunderea din liste nu e securitate: fara asta un id de agent ghicit sau
--- aflat ar putea fi pus pe proiectul altcuiva. Dupa pasul 1 nimic existent nu
--- incalca regula.
+-- ── 4. a project uses only its owner's agents ───────────────────────────────
+-- Hiding agents from lists is not security: without this, a guessed or
+-- discovered agent id could be put on someone else's project. After step 1
+-- nothing existing breaks the rule.
 create or replace function enforce_project_agent_owner() returns trigger
 language plpgsql
 security definer
@@ -309,19 +308,19 @@ create trigger agxp_projects_agent_owner
 -- 0015_everyone_max_for_now.sql
 -- ---------------------------------------------------------------------------
 
--- AgxP — toti userii pe Max, pana sunt gata planurile (2026-10-15)
+-- AgxP — all users on Max, until the plans are ready (2026-10-15)
 --
--- Aplicatia ii tine pe toti pe planul Max cat timp EVERYONE_IS_MAX din
--- lib/plans.ts e true. Baza are insa propria copie a doua limite, in
--- agxp_plan_limits: proiectele pe perioada (0008) si agentii pe tip (0014).
--- Fara randul de mai jos, un cont "free" ar fi vazut Max in aplicatie si ar fi
--- fost oprit de trigger la al treilea proiect pe saptamana sau la al doilea agent
--- de acelasi tip.
+-- The app keeps everyone on the Max plan while EVERYONE_IS_MAX in
+-- lib/plans.ts is true. The database, however, has its own copy of two limits,
+-- in agxp_plan_limits: projects per period (0008) and agents per type (0014).
+-- Without the row below, a "free" account would have seen Max in the app and
+-- would have been stopped by the trigger at the third project per week or at
+-- the second agent of the same type.
 --
--- Se ridica randurile free si mid la valorile lui max. Randurile din
--- agxp_entitlements nu se ating, deci fiecare cont isi pastreaza planul real.
+-- The free and mid rows are raised to max's values. The rows in
+-- agxp_entitlements are not touched, so each account keeps its real plan.
 --
--- CA SA REVII (cand EVERYONE_IS_MAX devine false), ruleaza:
+-- TO GO BACK (when EVERYONE_IS_MAX becomes false), run:
 --   update agxp_plan_limits set projects = 3,  period = 'week',  agents_per_type = 1 where plan = 'free';
 --   update agxp_plan_limits set projects = 15, period = 'month', agents_per_type = 4 where plan = 'mid';
 
@@ -337,23 +336,23 @@ update agxp_plan_limits l
 -- 0016_consultant_methods.sql
 -- ---------------------------------------------------------------------------
 
--- AgxP — metodele celor trei tipuri de consultant (2026-10-16)
+-- AgxP — the methods of the three consultant types (2026-10-16)
 --
--- Tipurile de consultant sunt acum Strategy Consultant, Solution Architect si
--- Change Manager (lib/agent-types.ts), fiecare cu metodele din foaia de metode.
--- Pickerul creeaza un agent legandu-l de randurile din `methods` dupa NUME
--- (agent-picker-panel.tsx, ConfigureView): daca numele nu exista aici, tipul
--- nu se poate crea ("None of this type's methods are in the database yet").
--- Fara aceasta migrare noile tipuri nu merg.
+-- The consultant types are now Strategy Consultant, Solution Architect and
+-- Change Manager (lib/agent-types.ts), each with the methods from the method
+-- sheet. The picker creates an agent by linking it to the rows of `methods` by
+-- NAME (agent-picker-panel.tsx, ConfigureView): if the name does not exist
+-- here, the type cannot be created ("None of this type's methods are in the
+-- database yet"). Without this migration the new types do not work.
 --
--- Numele de mai jos trebuie sa fie IDENTICE cu cele din TYPE_CATALOG.
+-- The names below must be IDENTICAL to those in TYPE_CATALOG.
 --
--- is_primary e o proprietate a metodei, nu a agentului: o metoda primary apare
--- in chipurile din cardul agentului si in dashboard. Cele trei metode cu care
--- incepe orice tip (Knowledge Check, Lexicon, At a Glance) sunt secundare, ca
--- sa nu faca cele trei tipuri sa arate la fel.
+-- is_primary is a property of the method, not of the agent: a primary method
+-- shows up in the chips of the agent card and in the dashboard. The three
+-- methods every type starts with (Knowledge Check, Lexicon, At a Glance) are
+-- secondary, so that the three types do not all look the same.
 --
--- Metodele vechi (As-Is/To-Be, Gap-Analyse, ...) raman: coach-ii le folosesc.
+-- The old methods (As-Is/To-Be, Gap-Analyse, ...) stay: the coaches use them.
 
 insert into skills (name, description)
 values ('AI Transformation Roadmap', 'From the current state to a plan that can be carried out.')

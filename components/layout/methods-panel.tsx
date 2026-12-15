@@ -14,7 +14,7 @@ import { progressCounts, type WorkflowView } from "@/lib/workflow-view";
 
 /**
  * The right-hand side of the workspace, when it is not the Assistant: the
- * document (Ana, 2026-12-04: "vreau sa se vada doar documentul").
+ * document (Ana, 2026-12-04: "I want to see only the document").
  *
  * Agreed with Patryk on 2026-10-09: the right side opens on what is being
  * BUILT, and the second agent is one tab away. Since 2026-12-04 what is built

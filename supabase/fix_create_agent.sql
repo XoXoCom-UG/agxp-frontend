@@ -1,26 +1,26 @@
 -- ============================================================================
 -- FIX: "new row violates row-level security policy for table \"agents\""
 --
--- Rulează TOT fișierul in Supabase SQL Editor, in proiectul rdlvnbvvxdwhydfugddw.
+-- Run the WHOLE file in the Supabase SQL Editor, in the project rdlvnbvvxdwhydfugddw.
 --
--- De ce exista separat de ensure_policies.sql: SQL Editor ruleaza tot scriptul
--- ca O SINGURA tranzactie. Daca o singura instructiune din scriptul mare da
--- eroare (o tabela care nu exista in DB-ul vechi), se face rollback la TOT si
--- politicile pentru `agents` nu se aplica niciodata — pare ca ai rulat, dar
--- nimic nu s-a schimbat. Fisierul asta atinge doar `agents` + `agent_methods`,
--- deci nu are de ce sa cada.
+-- Why it exists separately from ensure_policies.sql: the SQL Editor runs the
+-- whole script as ONE TRANSACTION. If a single statement in the big script
+-- fails (a table that does not exist in the old DB), everything is rolled back
+-- and the policies for `agents` are never applied — it looks like you ran it,
+-- but nothing changed. This file touches only `agents` + `agent_methods`, so
+-- there is no reason for it to fail.
 -- ============================================================================
 
--- 0. Coloana pe care se sprijina politica. `create table if not exists` din
---    migratia 0001 sare peste tabela daca ea exista deja in DB-ul vechi, deci
---    coloana poate lipsi.
+-- 0. The column the policy relies on. `create table if not exists` from
+--    migration 0001 skips the table if it already exists in the old DB, so the
+--    column may be missing.
 alter table public.agents add column if not exists created_by uuid references auth.users(id);
 
--- 1. RLS pornit (fara el, politicile nu conteaza)
+-- 1. RLS on (without it, the policies do not matter)
 alter table public.agents enable row level security;
 alter table public.agent_methods enable row level security;
 
--- 2. Politicile care lipsesc — INSERT e cea care blocheaza "Create Agent"
+-- 2. The missing policies — INSERT is the one that blocks "Create Agent"
 drop policy if exists "agents_select_authenticated" on public.agents;
 create policy "agents_select_authenticated" on public.agents
   for select to authenticated using (created_by = auth.uid());
@@ -41,11 +41,11 @@ create policy "agent_methods_insert_authenticated" on public.agent_methods
     select 1 from public.agents a where a.id = agent_id and a.created_by = auth.uid()
   ));
 
--- 3. Plasa de siguranta: chiar daca appul ar uita created_by, DB-ul il completeaza
+-- 3. Safety net: even if the app forgets created_by, the DB fills it in
 alter table public.agents alter column created_by set default auth.uid();
 
--- 4. Verificare — trebuie sa iasa 4 rânduri (agents INSERT/SELECT,
---    agent_methods INSERT/SELECT). Daca nu ies, trimite-mi ce iese.
+-- 4. Verification — 4 rows must come out (agents INSERT/SELECT,
+--    agent_methods INSERT/SELECT). If they do not, send me what comes out.
 select tablename, policyname, cmd
 from pg_policies
 where schemaname = 'public'

@@ -1,31 +1,31 @@
--- AgxP — fiecare user are agentii lui (2026-10-15)
+-- AgxP — every user has their own agents (2026-10-15)
 --
--- Pana acum `agents` era un catalog comun: politica agents_select_authenticated
--- avea `using (true)`, deci orice user vedea agentii seedati SI pe cei creati de
--- altii (nume, descrieri). Decis cu Ana pe 2026-10-15:
+-- Until now `agents` was a shared catalog: the policy agents_select_authenticated
+-- had `using (true)`, so every user saw the seeded agents AND those created by
+-- others (names, descriptions). Decided with Ana on 2026-10-15:
 --
---   * un user vede doar agentii creati de el; niciun agent nu e comun;
---   * un user nou porneste fara agenti: vede tipurile si isi creeaza agenti
---     din ele;
---   * Free: un singur tip pe rol, cate un agent pe tip. Mid si Max: toate
---     tipurile, pana la 4 agenti pe tip. (lib/plans.ts: agentTypes si
---     agentsPerType; aici e doar copia de aplicare a numarului pe tip.)
+--   * a user sees only the agents they created; no agent is shared;
+--   * a new user starts with no agents: they see the types and create agents
+--     from them;
+--   * Free: one type per role, one agent per type. Mid and Max: all types,
+--     up to 4 agents per type. (lib/plans.ts: agentTypes and agentsPerType;
+--     here is only the enforcement copy of the per-type number.)
 --
--- Ce exista deja ramane la proprietar. Un proiect care foloseste un agent care
--- nu e al proprietarului lui (un agent din catalog, sau unul creat de alt user)
--- primeste o COPIE a agentului, a proprietarului, si e mutat pe ea — istoricul
--- ramane intreg. Agentii din catalog ramasi fara proiecte devin invizibili
--- pentru toti; randurile lor nu se sterg.
+-- What already exists stays with its owner. A project that uses an agent that
+-- is not its owner's (a catalog agent, or one created by another user)
+-- gets a COPY of the agent, owned by the project's owner, and is moved onto
+-- it — the history stays intact. Catalog agents left without projects become
+-- invisible to everyone; their rows are not deleted.
 --
--- Mascota (nivelul) unui agent traieste in browser si se leaga de id-ul lui, deci
--- pentru o copie porneste de la capat; memoria agentului se reconstruieste din
--- proiectele userului, deci ramane.
+-- An agent's mascot (its level) lives in the browser and is tied to its id, so
+-- a copy starts from scratch; the agent's memory is rebuilt from the user's
+-- projects, so it stays.
 
--- Trigger-ul de la pasul 3 foloseste archived_at (0006). Coloana se adauga aici,
--- ca 0014 sa mearga si pe o baza unde 0006 nu a rulat inca; 0006 ramane valabila.
+-- The trigger in step 3 uses archived_at (0006). The column is added here, so
+-- 0014 also works on a database where 0006 has not run yet; 0006 stays valid.
 alter table agents add column if not exists archived_at timestamptz;
 
--- ── 1. copii pentru proiectele care folosesc agentul altcuiva ───────────────
+-- ── 1. copies for projects that use someone else's agent ────────────────────
 drop table if exists _agent_copies;
 create temp table _agent_copies as
 select x.owner_id, x.old_id, gen_random_uuid() as new_id
@@ -59,9 +59,9 @@ update agxp_projects p
 
 drop table if exists _agent_copies;
 
--- ── 2. fiecare vede doar ce e al lui ────────────────────────────────────────
--- Aceleasi nume de politici ca in 0001, ca ensure_policies.sql si
--- fix_create_agent.sql (care le recreeaza dupa nume) sa nu readuca `using (true)`.
+-- ── 2. everyone sees only what is theirs ────────────────────────────────────
+-- Same policy names as in 0001, so that ensure_policies.sql and
+-- fix_create_agent.sql (which recreate them by name) do not bring back `using (true)`.
 drop policy if exists "agents_select_authenticated" on agents;
 create policy "agents_select_authenticated" on agents
   for select to authenticated using (created_by = auth.uid());
@@ -76,18 +76,18 @@ create policy "agent_projects_select_authenticated" on agent_projects
   for select to authenticated
   using (exists (select 1 from agents a where a.id = agent_id and a.created_by = auth.uid()));
 
--- ── 3. limita pe tip, aplicata in baza ──────────────────────────────────────
--- Aceeasi idee ca la proiecte (0008): browserul da mesajul clar, baza tine
--- limita. Numerele sunt duplicate din lib/plans.ts (agentsPerType) si schimbarea
--- unei limite inseamna schimbarea in AMBELE locuri.
+-- ── 3. the per-type limit, enforced in the database ─────────────────────────
+-- Same idea as for projects (0008): the browser gives the clear message, the
+-- database holds the limit. The numbers are duplicated from lib/plans.ts
+-- (agentsPerType) and changing a limit means changing it in BOTH places.
 alter table agxp_plan_limits add column if not exists agents_per_type integer not null default 4;
 update agxp_plan_limits set agents_per_type = 1 where plan = 'free';
 update agxp_plan_limits set agents_per_type = 4 where plan in ('mid', 'max');
 
--- Tipul unui agent e (rol, tagline): tagline-ul e sub-titlul sablonului din
--- lib/agent-types.ts, singura legatura inapoi spre tip. Numarul de TIPURI vizibile
--- pe plan (free: unul pe rol) ramane doar in aplicatie: agentii nu costa tokeni, deci
--- nu e limita care apara bani.
+-- An agent's type is (role, tagline): the tagline is the template's subtitle in
+-- lib/agent-types.ts, the only link back to the type. The number of visible
+-- TYPES per plan (free: one per role) stays in the app only: agents cost no
+-- tokens, so it is not a limit that protects money.
 create or replace function enforce_agent_limit() returns trigger
 language plpgsql
 security definer
@@ -98,9 +98,9 @@ declare
   v_limit integer;
   v_count integer;
 begin
-  -- Randurile fara proprietar (seed, SQL editor) nu apartin nimanui.
+  -- Rows without an owner (seed, SQL editor) belong to nobody.
   if new.created_by is null then return new; end if;
-  -- Arhivarea elibereaza un loc; doar crearea si restaurarea il ocupa.
+  -- Archiving frees a slot; only creating and restoring take one.
   if new.archived_at is not null then return new; end if;
   if tg_op = 'UPDATE' and old.archived_at is null then return new; end if;
 
@@ -136,10 +136,10 @@ create trigger agents_limit
   before insert or update of archived_at on agents
   for each row execute function enforce_agent_limit();
 
--- ── 4. un proiect foloseste doar agentii proprietarului ─────────────────────
--- Ascunderea din liste nu e securitate: fara asta un id de agent ghicit sau
--- aflat ar putea fi pus pe proiectul altcuiva. Dupa pasul 1 nimic existent nu
--- incalca regula.
+-- ── 4. a project uses only its owner's agents ───────────────────────────────
+-- Hiding agents from lists is not security: without this, a guessed or
+-- discovered agent id could be put on someone else's project. After step 1
+-- nothing existing breaks the rule.
 create or replace function enforce_project_agent_owner() returns trigger
 language plpgsql
 security definer

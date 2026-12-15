@@ -455,7 +455,7 @@ export function ProjectChatPanel({ project, role, agent, projectCount = 0, peer,
 
   const busy = sending || !!leavingId;
   // The second agent is the Assistant, whatever type it was created from
-  // (Ana, 2026-12-11: "sa fie doar assistant ca nu mai e coach").
+  // (Ana, 2026-12-11: "it should be just assistant, because it is not a coach anymore").
   const shownAgent = role === "coach" ? { ...agent, name: tr("Assistant") } : agent;
 
   return (

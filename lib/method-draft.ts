@@ -22,7 +22,8 @@ export interface MethodDraft {
   text: string;
   /**
    * How much of this method the prompt could fill, 0-100 in steps of 5
-   * (Ana, 2026-12-04: "cu procent cat a reusit sa genereze din prompt").
+   * (Ana, 2026-12-04: "with a percentage of how much it managed to generate
+   * from the prompt").
    * Missing on drafts kept before percentages existed; read through draftPct().
    */
   pct?: number;

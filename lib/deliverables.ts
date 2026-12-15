@@ -16,10 +16,10 @@ export type { Station, DocSection, Deliverable };
 
 /**
  * What the person sees the document called, whatever the consultant's type
- * (Ana, 2026-12-04: "nu exista Idea Plan sau Transformation Concept ... exista
- * doar Consulting Methods"). `Deliverable.title` stays the internal key — the
- * [[DOC]] marker, the stored documents and the tests read it — but it is never
- * shown, and the agents are told to call the document by this name.
+ * (Ana, 2026-12-04: "there is no Idea Plan or Transformation Concept ... there
+ * are only Consulting Methods"). `Deliverable.title` stays the internal key —
+ * the [[DOC]] marker, the stored documents and the tests read it — but it is
+ * never shown, and the agents are told to call the document by this name.
  */
 export const DOCUMENT_NAME = "Consulting Methods";
 
@@ -37,8 +37,8 @@ export const DOCUMENT_NAME = "Consulting Methods";
  * The graphics vocabulary. The renderer for these lives in lib/doc-visuals.ts
  * and draws them in pure CSS, so they survive print/PDF and both themes.
  *
- * The user's call (2026-09-09): the document is graphics plus bullets — "prea
- * mult scris si prea putine grafice". So every section leads with a visual and
+ * The user's call (2026-09-09): the document is graphics plus bullets — "too
+ * much writing and too few graphics". So every section leads with a visual and
  * the prose is gone.
  */
 const VISUAL_SPEC =
@@ -844,8 +844,8 @@ WICHTIG — dieser Nutzer ist auf der kostenlosen Stufe: Das Interview endet nac
     `"##"-Überschriften, in dieser Reihenfolge:\n${sections}\n\n` +
     // The 2026-09-09 rule was "graphics, barely any words", because the
     // document was a wall of prose. It overshot: on 2026-10-03 the user's
-    // verdict was "mult prea scurt… nu imi explica destul", about the one
-    // artefact the product is sold on. The graphic still leads every
+    // verdict was "far too short… it doesn't explain enough to me", about the
+    // one artefact the product is sold on. The graphic still leads every
     // section — what changed is that it now has to be explained, and a
     // 15-word bullet cannot explain anything.
     `Qualitätsanspruch — dieses Dokument ist das Ergebnis, für das der Nutzer bezahlt. Es wird ` +
@@ -878,8 +878,9 @@ WICHTIG — dieser Nutzer ist auf der kostenlosen Stufe: Das Interview endet nac
 }
 
 /**
- * The whole document at once, from the first prompt (Ana, 2026-12-04: "tu stii
- * la fiecare metoda ce trebuie scris, asa vreau sa apara din prima"). No
+ * The whole document at once, from the first prompt (Ana, 2026-12-04: "you know
+ * for each method what has to be written, that's how I want it to appear
+ * from the start"). No
  * interview first: every section is written right away from what the person
  * said, in the document's own format — the same visual blocks, tables and
  * sections as the consultant's [[DOC]] — with what is missing marked "offen".

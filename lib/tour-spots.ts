@@ -29,8 +29,8 @@ export interface Spot {
 }
 
 /**
- * The walk on the start screen: four stops at most (Ana, 2026-12-04, "maxim 4
- * pasi") — where to write, what helps with it, where your projects are, and
+ * The walk on the start screen: four stops at most (Ana, 2026-12-04, "at most 4
+ * steps") — where to write, what helps with it, where your projects are, and
  * your settings, where this walk lives again.
  */
 export const MAX_SPOTS = 4;

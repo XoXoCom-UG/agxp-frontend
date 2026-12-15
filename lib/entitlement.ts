@@ -61,8 +61,8 @@ async function countProjectsSince(uid: string, start: string): Promise<number> {
  * One round trip, not four. This used to ask the auth server who the user is
  * (getUser, a network call), then the team flag, then the plan, then the
  * count, each waiting for the one before — and every signed-in screen waits
- * for it behind the beta gate before it draws anything (Ana, 2026-11-19: "e
- * destul de lent"). The session is already in this browser, and the three
+ * for it behind the beta gate before it draws anything (Ana, 2026-11-19: "it's
+ * quite slow"). The session is already in this browser, and the three
  * questions do not depend on each other, so they go out together.
  *
  * The id only says which rows to ask for; RLS answers them from the verified

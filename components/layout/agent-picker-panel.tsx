@@ -203,7 +203,7 @@ export function AgentPickerPanel({ role, project, agents, ensureProject, onAssig
                 click on its last 50px is a trap. So the CTA is a span and the
                 card itself is the button. */}
             {/* Two big cards, a picture and one line each (Ana, 2026-10-01:
-                "super puțin text"). The picture is who you would get: a
+                "super little text"). The picture is who you would get: a
                 brand-new level-1 robot, or the furthest-grown one you have.
                 The whole card is the button; its line is its label. */}
             <button className="picker-card pc-create" onClick={() => setState("type")}>

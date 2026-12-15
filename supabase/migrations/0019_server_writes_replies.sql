@@ -1,4 +1,4 @@
--- AgxP — raspunsurile agentului le scrie doar serverul (2026-10-17)
+-- AgxP — the agent's replies are written only by the server (2026-10-17)
 --
 -- RUN THIS ONLY AFTER the code that saves replies on the server is deployed.
 -- Before that, the live app still writes the agent's replies from the

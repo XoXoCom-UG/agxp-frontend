@@ -1,25 +1,26 @@
--- AgxP — toate cele noua tipuri de consultant, cu toate metodele din foaie (2026-10-23)
+-- AgxP — all nine consultant types, with all the methods from the sheet (2026-10-23)
 --
--- "AgxP – Method Groups per Consultant" (Ana, 2026-10-23) are noua tipuri de
--- consultant si, pentru fiecare, toate metodele (Core, Primary, Secondary,
--- Closing si New): Strategy Consultant, Business Analyst, Digital Transformation
--- Manager, Data Scientist, Product Manager, Solution Architect, Enterprise
--- Architect, Startup CTO, Change Manager (lib/agent-types.ts).
+-- "AgxP – Method Groups per Consultant" (Ana, 2026-10-23) has nine consultant
+-- types and, for each, all the methods (Core, Primary, Secondary, Closing and
+-- New): Strategy Consultant, Business Analyst, Digital Transformation Manager,
+-- Data Scientist, Product Manager, Solution Architect, Enterprise Architect,
+-- Startup CTO, Change Manager (lib/agent-types.ts).
 --
--- 0016 a pus metodele primelor trei tipuri. Aici se adauga restul, plus metodele
--- "New" ale celor trei. Pickerul leaga un agent de randurile din `methods` dupa
--- NUME (agent-picker-panel.tsx, ConfigureView): daca un nume lipseste de aici,
--- tipul nu se poate crea ("None of this type's methods are in the database
--- yet"). Numele de mai jos trebuie sa fie IDENTICE cu cele din TYPE_CATALOG;
--- lib/agent-types.test.ts compara fisierul cu catalogul.
+-- 0016 added the methods of the first three types. This adds the rest, plus the
+-- "New" methods of those three. The picker links an agent to the rows in
+-- `methods` by NAME (agent-picker-panel.tsx, ConfigureView): if a name is
+-- missing here, the type cannot be created ("None of this type's methods are in
+-- the database yet"). The names below must be IDENTICAL to those in
+-- TYPE_CATALOG; lib/agent-types.test.ts compares the file with the catalog.
 --
--- is_primary aici e doar "primary pentru cel putin un tip". Ce e primary pentru
--- UN tip se hotaraste dupa sablonul tipului (listAgents(), lib/agents.ts),
--- fiindca foaia are aceeasi metoda primary pentru un tip si secondary pentru
--- altul (Stakeholder Map, Impact Mapping, Governance Model).
+-- is_primary here only means "primary for at least one type". What is primary
+-- for ONE type is decided by the type's template (listAgents(), lib/agents.ts),
+-- because the sheet has the same method primary for one type and secondary for
+-- another (Stakeholder Map, Impact Mapping, Governance Model).
 --
--- Randurile care exista deja (din 0016, din seed.sql) nu se ating: aceeasi
--- metoda ramane o singura linie, impartita intre tipuri si, unde e cazul, cu coach-ii.
+-- Rows that already exist (from 0016, from seed.sql) are not touched: the same
+-- method stays a single row, shared between types and, where it applies, with
+-- the coaches.
 
 insert into skills (name, description)
 values ('AI Transformation Roadmap', 'From the current state to a plan that can be carried out.')
@@ -114,13 +115,14 @@ select s.id, w.name, w.is_primary, w.description
   cross join (select id from skills where name = 'AI Transformation Roadmap' limit 1) s
  where not exists (select 1 from methods m where m.name = w.name);
 
--- Consultantii care exista deja continua ca tipul pe care il numeste tagline-ul.
--- Legaturile lor se aduc la cele ale tipului, ca cardul si chip-urile sa arate ce
--- face agentul acum (inclusiv metodele "New" adaugate): se adauga ce lipseste, apoi
--- se scot cele care nu mai apartin tipului. Doua instructiuni, nu un DELETE si un
--- INSERT in acelasi CTE: un INSERT ... ON CONFLICT DO NOTHING ar sari peste o pereche
--- tocmai stearsa de acelasi statement, si agentul ar ramane fara metoda.
--- Coach-ii si agentii cu alt tagline nu se ating.
+-- The consultants that already exist continue as the type their tagline names.
+-- Their links are brought up to those of the type, so the card and the chips show
+-- what the agent does now (including the "New" methods added): what is missing is
+-- added, then what no longer belongs to the type is removed. Two statements, not
+-- one DELETE and one INSERT in the same CTE: an INSERT ... ON CONFLICT DO NOTHING
+-- would skip a pair just deleted by the same statement, and the agent would be
+-- left without the method.
+-- Coaches and agents with another tagline are not touched.
 drop table if exists _kind_methods;
 create temp table _kind_methods (sub text not null, method text not null);
 

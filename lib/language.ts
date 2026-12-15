@@ -6,7 +6,7 @@ import { translate, type Lang } from "./i18n.ts";
 /**
  * Which language the app's own words are in — English or German.
  *
- * Tudor, 2026-10-30: a German/English button in Settings, "și atât". So this
+ * Tudor, 2026-10-30: a German/English button in Settings, "and that's it". So this
  * is the UI chrome only: the bar, Home, History, the pickers, the chat panel's
  * buttons and Settings. What the agents write is not touched — that is the
  * system prompt's business, and the agents already answer in the language

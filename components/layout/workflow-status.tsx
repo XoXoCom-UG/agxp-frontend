@@ -8,8 +8,8 @@ import type { MethodStatus } from "@/lib/workflow-plan";
 import { IconRefresh, IconSpark } from "@/components/layout/agxp-icons";
 
 /**
- * A workflow project's document (Ana, 2026-12-11: "vreau sa fie direct
- * documentul si langa document sa fie acele butoane asa super discret"):
+ * A workflow project's document (Ana, 2026-12-11: "I want it to be directly
+ * the document, and next to the document those buttons, so super discreet"):
  * no list of statuses above it — the methods' results ARE the page, each with
  * two quiet buttons beside it (Refine, Write again) and, when it is
  * preliminary, one small dot whose tooltip says why. A method not written yet

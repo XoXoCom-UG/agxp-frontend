@@ -1,4 +1,4 @@
--- AgxP — comutator de plan pentru dezvoltatori (2026-10-05)
+-- AgxP — plan switch for developers (2026-10-05)
 --
 -- Being able to flip between Free, Mid and Max from Settings is the only way
 -- to actually see what a tier looks like without editing the database every

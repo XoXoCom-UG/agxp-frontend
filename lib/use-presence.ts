@@ -13,7 +13,7 @@ export type PresencePhase = "closed" | "mounting" | "open" | "closing";
  * so the transition had a state to start from. On a busy page that frame came
  * late — measured on the live site, 2026-11-19: the account menu sat
  * invisible for over a second after the click. People clicked again, which
- * closed it ("trebuie să apăs de mai multe ori"). The entrance now comes from
+ * closed it ("I have to press more than once"). The entrance now comes from
  * `@starting-style` in the stylesheet (.t-dropdown.is-open), which the
  * browser plays on its own; the menu is there and clickable on the frame the
  * click is drawn. "mounting" stays in the type for callers that name it.

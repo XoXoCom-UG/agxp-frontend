@@ -1,4 +1,4 @@
--- AgxP — chei beta (2026-10-05)
+-- AgxP — beta keys (2026-10-05)
 --
 -- Priority one on Patryk's list: get the site live, which means letting in
 -- the people we invited and nobody else. Until now sign-up was open — anyone

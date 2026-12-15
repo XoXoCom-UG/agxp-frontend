@@ -1,6 +1,6 @@
--- AgxP — Proiecte ca entitate reala (conform conceptului lui Ana,
--- agxp-functional-ui): un proiect are un Coach si un Consultant asignati,
--- fiecare cu conversatia lui persistenta.
+-- AgxP — Projects as a real entity (following Ana's concept,
+-- agxp-functional-ui): a project has a Coach and a Consultant assigned,
+-- each with its own persistent conversation.
 --
 -- NOTE (2026-08-31): the old bi-agent-frontend schema already has its own
 -- `projects` table (a different shape, used by the legacy chat app). Our
@@ -9,10 +9,10 @@
 -- exists` silently skipping creation because that table already existed,
 -- which then broke the RLS/policy statements that followed.
 
--- ── agents: campuri suplimentare cerute de designul de agent-directory ──────
-alter table agents add column if not exists tagline text;          -- ex: "Strategy & AI Transformation"
+-- ── agents: extra fields required by the agent-directory design ─────────────
+alter table agents add column if not exists tagline text;          -- e.g.: "Strategy & AI Transformation"
 alter table agents add column if not exists description text;
-alter table agents add column if not exists expertise text;        -- ex: "AI Strategy · Transformation · Requirements"
+alter table agents add column if not exists expertise text;        -- e.g.: "AI Strategy · Transformation · Requirements"
 alter table agents add column if not exists knowledge_level text not null default 'New';
 
 -- ── agxp_projects ───────────────────────────────────────────────────────────

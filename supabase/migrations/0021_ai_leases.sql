@@ -1,4 +1,4 @@
--- AgxP — costul se rezervă înainte de apel, plus oprire de urgență (2026-10-21)
+-- AgxP — the cost is reserved before the call, plus an emergency stop (2026-10-21)
 --
 -- RUN THIS BEFORE deploying the code that calls it (lib/entitlement-server.ts
 -- beginAiCall / settleAiCall). Without it production refuses every model call,

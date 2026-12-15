@@ -49,9 +49,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
-          git commit -m "package-lock.json regenerat pe Linux
+          git commit -m "package-lock.json regenerated on Linux
 
-          Generat pe masina care chiar instaleaza din el. Un lockfile scris pe
-          Windows sau pe macOS omite pachete de care are nevoie Linux, si
-          atunci npm ci pica in CI si la deploy."
+          Generated on the machine that actually installs from it. A lockfile
+          written on Windows or macOS leaves out packages Linux needs, and
+          then npm ci fails in CI and at deploy."
           git push

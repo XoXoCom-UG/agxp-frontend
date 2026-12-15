@@ -1,4 +1,4 @@
--- AgxP — controlul costurilor (2026-10-17)
+-- AgxP — cost controls (2026-10-17)
 --
 -- From the meeting of 2026-10-16: the app may cost 3,000–5,000 € a month at
 -- the start, and that has to be watertight — Patryk is personally liable as

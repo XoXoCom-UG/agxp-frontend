@@ -51,8 +51,9 @@ export interface ParsedMessage {
    * buttons forced a wrong answer — whichever was tapped, the rest were
    * silently "no". At first the agent marked those with a + ([[CHOICES+]]),
    * but it left the + off whenever the options looked exclusive, and people
-   * still could not pick two (Ana, 2026-11-20: "vreau la majoritatea în afară
-   * de cele cu yes or no să pot selecta mai multe"). So the app decides now:
+   * still could not pick two (Ana, 2026-11-20: "for most of them, apart
+   * from the yes or no ones, I want to be able to select several"). So the
+   * app decides now:
    * every list is a multiple choice except a yes/no one (isYesNoChoice). The
    * + is still read, and no longer needed.
    */

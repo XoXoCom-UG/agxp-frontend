@@ -1,4 +1,4 @@
--- AgxP — planuri si consum (2026-10-04)
+-- AgxP — plans and usage (2026-10-04)
 --
 -- Two tables, and the whole design rests on who is allowed to write them.
 --

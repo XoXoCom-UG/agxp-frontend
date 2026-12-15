@@ -1,20 +1,20 @@
--- AgxP — metodele celor trei tipuri de consultant (2026-10-16)
+-- AgxP — the methods of the three consultant types (2026-10-16)
 --
--- Tipurile de consultant sunt acum Strategy Consultant, Solution Architect si
--- Change Manager (lib/agent-types.ts), fiecare cu metodele din foaia de metode.
--- Pickerul creeaza un agent legandu-l de randurile din `methods` dupa NUME
--- (agent-picker-panel.tsx, ConfigureView): daca numele nu exista aici, tipul
--- nu se poate crea ("None of this type's methods are in the database yet").
--- Fara aceasta migrare noile tipuri nu merg.
+-- The consultant types are now Strategy Consultant, Solution Architect and
+-- Change Manager (lib/agent-types.ts), each with the methods from the method
+-- sheet. The picker creates an agent by linking it to the rows of `methods` by
+-- NAME (agent-picker-panel.tsx, ConfigureView): if the name does not exist
+-- here, the type cannot be created ("None of this type's methods are in the
+-- database yet"). Without this migration the new types do not work.
 --
--- Numele de mai jos trebuie sa fie IDENTICE cu cele din TYPE_CATALOG.
+-- The names below must be IDENTICAL to those in TYPE_CATALOG.
 --
--- is_primary e o proprietate a metodei, nu a agentului: o metoda primary apare
--- in chipurile din cardul agentului si in dashboard. Cele trei metode cu care
--- incepe orice tip (Knowledge Check, Lexicon, At a Glance) sunt secundare, ca
--- sa nu faca cele trei tipuri sa arate la fel.
+-- is_primary is a property of the method, not of the agent: a primary method
+-- shows up in the chips of the agent card and in the dashboard. The three
+-- methods every type starts with (Knowledge Check, Lexicon, At a Glance) are
+-- secondary, so that the three types do not all look the same.
 --
--- Metodele vechi (As-Is/To-Be, Gap-Analyse, ...) raman: coach-ii le folosesc.
+-- The old methods (As-Is/To-Be, Gap-Analyse, ...) stay: the coaches use them.
 
 insert into skills (name, description)
 values ('AI Transformation Roadmap', 'From the current state to a plan that can be carried out.')

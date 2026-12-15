@@ -1,9 +1,9 @@
--- Cel mult 1 sau 5 consultanti pe plan (meeting 2026-11-20, Patryk: "nur noch
--- eins oder fünf je nach Plan"). Asistentul (type = coach) nu se numara.
--- Numerele sunt duplicate din lib/plans.ts (maxAgents): schimbarea unei limite
--- inseamna schimbarea in AMBELE locuri. Scrisa de Ana ca 0033; renumerotata 0035
--- la merge-ul cu main (0033/0034 luate acolo) si fara ridicarea Free/Mid la Max,
--- pentru ca EVERYONE_IS_MAX e oprit din 2026-11-20.
+-- At most 1 or 5 consultants per plan (meeting 2026-11-20, Patryk: "nur noch
+-- eins oder fünf je nach Plan"). The assistant (type = coach) is not counted.
+-- The numbers are duplicated from lib/plans.ts (maxAgents): changing a limit
+-- means changing it in BOTH places. Written by Ana as 0033; renumbered 0035
+-- at the merge with main (0033/0034 taken there) and without raising Free/Mid
+-- to Max, because EVERYONE_IS_MAX has been off since 2026-11-20.
 alter table agxp_plan_limits add column if not exists max_agents integer not null default 5;
 update agxp_plan_limits set max_agents = 1 where plan = 'free';
 update agxp_plan_limits set max_agents = 5 where plan in ('mid', 'max');
@@ -27,7 +27,7 @@ begin
     from agxp_entitlements e where e.user_id = new.created_by;
   v_plan := coalesce(v_plan, 'free');
 
-  -- Totalul de consultanti.
+  -- The total number of consultants.
   if new.type = 'consultant' then
     select l.max_agents into v_total from agxp_plan_limits l where l.plan = v_plan;
     if v_total is null then
@@ -44,7 +44,7 @@ begin
     end if;
   end if;
 
-  -- Cate de acelasi tip (ca in 0014).
+  -- How many of the same type (as in 0014).
   select l.agents_per_type into v_limit from agxp_plan_limits l where l.plan = v_plan;
   if v_limit is null then
     select l.agents_per_type into v_limit from agxp_plan_limits l where l.plan = 'free';

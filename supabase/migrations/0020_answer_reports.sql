@@ -1,4 +1,4 @@
--- AgxP — raportarea raspunsurilor problematice (2026-10-21)
+-- AgxP — reporting problematic answers (2026-10-21)
 --
 -- Safe to run before or after deploying the code that writes to it.
 --

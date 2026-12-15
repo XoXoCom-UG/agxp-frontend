@@ -1,114 +1,114 @@
 # BI Agent Frontend (Next.js + Vercel)
 
-Frontend React complet pentru BI Agent, conectat la backend-ul Modal.
+Complete React frontend for BI Agent, connected to the Modal backend.
 
-## Setup rapid
+## Quick setup
 
-### 1. Clonează / dezarhivează
+### 1. Clone / unzip
 
 ```bash
 cd bi_agent_frontend
 npm install
 ```
 
-### 2. Configurează variabilele de environment
+### 2. Configure the environment variables
 
-Editează `.env.local`:
+Edit `.env.local`:
 
 ```env
-# Modal API URL (backend-ul tău deployat)
+# Modal API URL (your deployed backend)
 NEXT_PUBLIC_API_URL=https://tudor-34926--bi-agent-v3-web.modal.run
 
-# Supabase — aceleași credențiale ca în v3
+# Supabase — the same credentials as in v3
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 ```
 
-Găsești credențialele Supabase în: Supabase Dashboard → Project Settings → API.
+You find the Supabase credentials in: Supabase Dashboard → Project Settings → API.
 
-### 3. Rulează local
+### 3. Run locally
 
 ```bash
 npm run dev
 ```
 
-Deschide http://localhost:3000
+Open http://localhost:3000
 
-### 4. Deploy pe Vercel
+### 4. Deploy to Vercel
 
 ```bash
-# Instalează Vercel CLI dacă nu ai
+# Install the Vercel CLI if you don't have it
 npm i -g vercel
 
 # Deploy
 vercel
 
-# La întrebări:
+# When asked:
 # - Set up and deploy? Yes
-# - Which scope? (contul tău)
+# - Which scope? (your account)
 # - Link to existing project? No
 # - Project name: bi-agent-frontend
-# - In which directory? ./  (lasă default)
+# - In which directory? ./  (leave the default)
 ```
 
-### 5. Adaugă env vars pe Vercel
+### 5. Add the env vars on Vercel
 
-În Vercel Dashboard → Project → Settings → Environment Variables:
-- `NEXT_PUBLIC_API_URL` = URL-ul Modal
-- `NEXT_PUBLIC_SUPABASE_URL` = URL-ul Supabase
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` = cheia Supabase
+In Vercel Dashboard → Project → Settings → Environment Variables:
+- `NEXT_PUBLIC_API_URL` = the Modal URL
+- `NEXT_PUBLIC_SUPABASE_URL` = the Supabase URL
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` = the Supabase key
 
-### 6. Actualizează CORS în Modal
+### 6. Update CORS in Modal
 
-Când știi URL-ul Vercel (ex. `bi-agent-frontend.vercel.app`), adaugă-l în `src/api/routes.py`:
+Once you know the Vercel URL (e.g. `bi-agent-frontend.vercel.app`), add it in `src/api/routes.py`:
 
 ```python
 allow_origins=[
     "http://localhost:3000",
-    "https://bi-agent-frontend.vercel.app",  # <-- adaugă asta
+    "https://bi-agent-frontend.vercel.app",  # <-- add this
     "https://*.vercel.app",
 ],
 ```
 
-Apoi redeploy Modal: `python -m modal deploy app.py`
+Then redeploy Modal: `python -m modal deploy app.py`
 
-## Structura proiectului
+## Project structure
 
 ```
 app/
-  page.tsx              # Redirect la /chat sau /login
-  chat/page.tsx         # Pagina principală de chat
+  page.tsx              # Redirect to /chat or /login
+  chat/page.tsx         # Main chat page
   dashboard/page.tsx    # Dashboard (Deck + Roadmap) — TODO
-  (auth)/login/page.tsx # Login/Register cu Supabase
+  (auth)/login/page.tsx # Login/Register with Supabase
 
 components/
   layout/
-    sidebar.tsx         # Sidebar cu proiecte + conversații
+    sidebar.tsx         # Sidebar with projects + conversations
     theme-provider.tsx  # Light/dark mode
   chat/
-    message.tsx         # Mesaje cu markdown + choice chips
+    message.tsx         # Messages with markdown + choice chips
   concept/              # Transformation Concept panel — TODO
 
 lib/
-  api.ts                # Toate apelurile către Modal backend
-  supabase.ts           # Client Supabase
-  auth-context.tsx      # Auth state global
+  api.ts                # All calls to the Modal backend
+  supabase.ts           # Supabase client
+  auth-context.tsx      # Global auth state
   chat-store.ts         # State management (Zustand)
-  utils.ts              # Utilitare
+  utils.ts              # Utilities
 ```
 
-## Ce e gata vs. ce urmează
+## What is done vs. what comes next
 
-### ✅ Gata
-- Login / Register cu Supabase
-- Sidebar cu proiecte + conversații (expandabile)
-- Ecran de start cu alegere Chat/Projekt
-- Chat complet cu choice chips și thinking indicator
+### ✅ Done
+- Login / Register with Supabase
+- Sidebar with projects + conversations (expandable)
+- Start screen with Chat/Project choice
+- Full chat with choice chips and thinking indicator
 - Light/dark mode
-- Conectare la toate endpoint-urile Modal API
+- Connection to all the Modal API endpoints
 
-### 🚧 TODO (etapele următoare)
+### 🚧 TODO (next steps)
 - Dashboard page (Deck + Roadmap)
-- Transformation Concept panel (tabelul Ist/Ziel)
+- Transformation Concept panel (the Ist/Ziel table)
 - Onboarding modal
 - Mobile responsive polish

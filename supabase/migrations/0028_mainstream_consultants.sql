@@ -1,27 +1,27 @@
--- AgxP — cei doi consultanti simpli: General Consultant si Agentics Consultant (2026-10-27)
+-- AgxP — the two simple consultants: General Consultant and Agentics Consultant (2026-10-27)
 --
--- Sedinta din 2026-10-23 (Patryk): in afara celor noua tipuri profesionale trebuie
--- un tip simplu pentru cineva care vine cu o idee si nu stie termenii. Doua tipuri,
--- cu putine metode (lib/agent-types.ts, lib/mainstream-documents.ts).
+-- Meeting of 2026-10-23 (Patryk): besides the nine professional types there must
+-- be a simple type for someone who comes with an idea and does not know the
+-- terms. Two types, with few methods (lib/agent-types.ts, lib/mainstream-documents.ts).
 --
--- Pickerul leaga un agent de randurile din `methods` dupa NUME
--- (agent-picker-panel.tsx, ConfigureView): daca un nume lipseste de aici, tipul nu
--- se poate crea ("None of this type's methods are in the database yet"). Numele de
--- mai jos trebuie sa fie IDENTICE cu cele din TYPE_CATALOG; lib/agent-types.test.ts
--- compara fisierul cu catalogul.
+-- The picker links an agent to the rows in `methods` by NAME
+-- (agent-picker-panel.tsx, ConfigureView): if a name is missing here, the type
+-- cannot be created ("None of this type's methods are in the database yet"). The
+-- names below must be IDENTICAL to those in TYPE_CATALOG; lib/agent-types.test.ts
+-- compares the file with the catalog.
 --
--- Metodele refolosite (Knowledge Check, Lexicon, At a Glance, Future Headline, SMART
--- Goals, Risk Register, Personas, Competitor Benchmark, Assumption Tests) exista deja
--- (0016, 0024) si nu se ating; aici se adauga doar cele patru noi. Tipurile sunt noi,
--- deci nu exista agenti de relegat.
+-- The reused methods (Knowledge Check, Lexicon, At a Glance, Future Headline, SMART
+-- Goals, Risk Register, Personas, Competitor Benchmark, Assumption Tests) already
+-- exist (0016, 0024) and are not touched; only the four new ones are added here.
+-- The types are new, so there are no agents to relink.
 --
--- Ana, 2026-10-29: metodele cele mai simple si mai importante. General Consultant:
+-- Ana, 2026-10-29: the simplest and most important methods. General Consultant:
 -- Idea Check, First Steps Plan, Lexicon, Personas, Competitor Benchmark, Future
 -- Headline, SMART Goals, Risk Register, At a Glance (+ Knowledge Check); Agentics
 -- Consultant: What the AI Needs, First Small Version, Lexicon, Assumption Tests,
 -- Risk Register, At a Glance (+ Knowledge Check).
 --
--- Safe to re-run: un nume care exista deja nu se mai insereaza.
+-- Safe to re-run: a name that already exists is not inserted again.
 
 insert into skills (name, description)
 values ('AI Transformation Roadmap', 'From the current state to a plan that can be carried out.')

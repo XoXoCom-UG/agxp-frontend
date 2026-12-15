@@ -1,16 +1,16 @@
 -- ============================================================================
--- DIAGNOSTIC — citeste doar cataloagele, nu schimba nimic, nu poate cadea.
+-- DIAGNOSTIC — only reads the catalogs, changes nothing, cannot fail.
 --
--- Rulează-l in SQL Editor si trimite-mi rezultatul (o singura celula "report").
--- Cu el vad sigur de ce "Create Agent" da eroare de RLS:
---   * tables         → exista tabelele si e RLS pornit?
---   * agents_columns → exista coloana created_by, ce default are?
---   * policies       → ce politici exista; "permissive: RESTRICTIVE" ar bloca
---                      inserarea chiar daca politica mea permisiva exista
---   * roles          → politica trebuie sa fie pe {authenticated}
+-- Run it in the SQL Editor and send me the result (a single "report" cell).
+-- With it I can see for sure why "Create Agent" gives an RLS error:
+--   * tables         → do the tables exist and is RLS on?
+--   * agents_columns → does the created_by column exist, what default does it have?
+--   * policies       → which policies exist; "permissive: RESTRICTIVE" would block
+--                      the insert even though my permissive policy exists
+--   * roles          → the policy must be on {authenticated}
 --
--- Nota: "me" iese null aici — e normal, SQL Editor ruleaza fara JWT de user.
--- ============================================================================
+-- Note: "me" comes out null here — that is normal, the SQL Editor runs
+-- without a user JWT.
 
 select jsonb_pretty(jsonb_build_object(
   'tables', (

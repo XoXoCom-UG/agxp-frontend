@@ -1,33 +1,33 @@
--- AgxP — fisierele unui proiect sters pleaca prin Storage API, nu prin SQL (2026-11-03)
+-- AgxP — the files of a deleted project go through the Storage API, not SQL (2026-11-03)
 --
--- Din martie 2026 Supabase are pe storage.objects un trigger la nivel de
--- statement care refuza orice DELETE din SQL (42501, deci 403 prin PostgREST),
--- daca sesiunea nu are storage.allow_delete_query = true. Motivul lor: un rand
--- sters din SQL lasa fisierul fizic in S3, platit si fara stapan.
+-- Since March 2026 Supabase has a statement-level trigger on storage.objects that
+-- refuses any DELETE from SQL (42501, so 403 through PostgREST), unless the
+-- session has storage.allow_delete_query = true. Their reason: a row deleted from
+-- SQL leaves the physical file in S3, paid for and without an owner.
 --
--- delete_project_files() din 0011 facea exact asta, intr-un trigger BEFORE
--- DELETE pe agxp_projects. Trigger-ul lor e la nivel de statement, deci pica si
--- cand proiectul nu are niciun fisier: de atunci NICIO stergere de proiect nu
--- mai trece. Concret, pe site-ul live:
---   * discard_empty_projects() da 403 la fiecare deschidere de History si de
---     proiect, deci proiectele goale raman, se numara in History si umfla
---     nivelul agentilor;
---   * stergerea contului (app/api/account/delete) se opreste la proiecte.
+-- delete_project_files() from 0011 did exactly that, in a BEFORE DELETE trigger
+-- on agxp_projects. Their trigger is statement-level, so it fails even when the
+-- project has no file at all: since then NO project deletion goes through any
+-- more. Concretely, on the live site:
+--   * discard_empty_projects() gets a 403 every time History or a project is
+--     opened, so empty projects stay, are counted in History and inflate the
+--     agents' level;
+--   * account deletion (app/api/account/delete) stops at the projects.
 --
--- Ocolirea cu set_config('storage.allow_delete_query', ...) ar sterge doar
--- randul si ar lasa fisierul in S3, adica exact ce trigger-ul lor previne.
--- Asa ca trigger-ul nostru dispare, iar fisierele pleaca prin Storage API:
---   * stergerea contului le stergea deja asa, inainte de proiecte;
---   * cele doua functii de curatare intorc acum ce au sters, iar browserul
---     sterge dosarul <user>/<proiect>/ al fiecaruia (lib/projects.ts). Un
---     proiect gol poate avea un fisier: se urca la atasare, inainte de trimitere.
+-- Working around it with set_config('storage.allow_delete_query', ...) would only
+-- delete the row and leave the file in S3, which is exactly what their trigger
+-- prevents. So our trigger goes away, and the files leave through the Storage API:
+--   * account deletion already deleted them that way, before the projects;
+--   * the two cleanup functions now return what they deleted, and the browser
+--     deletes the <user>/<project>/ folder of each (lib/projects.ts). An empty
+--     project can have a file: it is uploaded on attach, before sending.
 --
 -- Safe to re-run.
 
 drop trigger if exists agxp_projects_files_cleanup on agxp_projects;
 drop function if exists delete_project_files();
 
--- Tipul intors se schimba (integer -> uuid[]), deci drop + create.
+-- The returned type changes (integer -> uuid[]), so drop + create.
 drop function if exists discard_empty_projects(uuid);
 
 create function discard_empty_projects(keep uuid default null)
@@ -55,5 +55,5 @@ $$;
 revoke all on function discard_empty_projects(uuid) from public;
 grant execute on function discard_empty_projects(uuid) to authenticated;
 
--- discard_empty_project(target) ramane cum e (boolean): browserul stie deja ce
--- id a cerut, deci sterge dosarul cand raspunsul e true.
+-- discard_empty_project(target) stays as it is (boolean): the browser already
+-- knows which id it asked for, so it deletes the folder when the answer is true.

@@ -1,23 +1,24 @@
--- AgxP — feedback: seriozitatea o judeca AI-ul (2026-10-28)
+-- AgxP — feedback: the AI judges the severity (2026-10-28)
 --
--- Ana, 2026-10-28: dashboardul cu feedback-uri se ordoneaza dupa seriozitate,
--- iar seriozitatea o decide AI-ul, nu testerul. Bifa "serious" a testerului
--- ramane doar declansatorul emailului (0026).
+-- Ana, 2026-10-28: the feedback dashboard is ordered by severity, and the AI
+-- decides the severity, not the tester. The tester's "serious" tick remains only
+-- the trigger of the email (0026).
 --
 -- Safe to re-run; needs 0025 and 0026 applied first.
 --
---   severity         — critical / high / medium / low, scris de app/api/feedback/triage
---                      (service role) dupa ce un model a citit MESAJUL testerului,
---                      nu conversatia.
---   severity_reason  — o propozitie scurta de la model, ca echipa sa vada de ce.
---   triaged_at       — cand a inceput/terminat evaluarea. Ruta il pune atomic,
---                      deci un feedback e evaluat o singura data; null = nu e
---                      evaluat (inca, sau a esuat) si panoul il arata ca atare.
+--   severity         — critical / high / medium / low, written by app/api/feedback/triage
+--                      (service role) after a model has read the tester's MESSAGE,
+--                      not the conversation.
+--   severity_reason  — one short sentence from the model, so the team can see why.
+--   triaged_at       — when the assessment started/finished. The route sets it
+--                      atomically, so a piece of feedback is assessed only once;
+--                      null = not assessed (yet, or it failed) and the panel
+--                      shows it as such.
 --
--- Lista echipei vine deja ordonata: critical, high, medium, low. Un rand
--- neevaluat intra dupa bifa testerului (serios = high, altfel la coada), ca un
--- model care nu raspunde sa nu ingroape un feedback grav. Aceeasi regula de
--- acces ca in 0026: is_team_member() despre APELANT.
+-- The team's list already comes ordered: critical, high, medium, low. An
+-- unassessed row slots in by the tester's tick (serious = high, otherwise at the
+-- end), so that a model that does not answer cannot bury a serious piece of
+-- feedback. Same access rule as in 0026: is_team_member() about the CALLER.
 
 alter table agxp_feedback add column if not exists severity text
   check (severity in ('critical','high','medium','low'));
@@ -66,8 +67,8 @@ begin
          when f.severity = 'high'     then 1
          when f.severity = 'medium'   then 2
          when f.severity = 'low'      then 3
-         when f.serious               then 1   -- neevaluat, dar testerul l-a bifat
-         else 4                                -- neevaluat
+         when f.serious               then 1   -- not assessed, but the tester ticked it
+         else 4                                -- not assessed
        end,
        f.created_at desc
      limit 300;

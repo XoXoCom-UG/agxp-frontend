@@ -1,4 +1,4 @@
--- AgxP — abonamente prin Stripe si limita pe conversatie (2026-11-20)
+-- AgxP — subscriptions through Stripe and the per-conversation limit (2026-11-20)
 --
 -- RUN THIS BEFORE deploying the code that calls it. The chat route then calls
 -- the 13-argument begin_ai_call and the 9-argument settle_ai_call; the old

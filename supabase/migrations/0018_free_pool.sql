@@ -1,4 +1,4 @@
--- AgxP — bugetul comun al conturilor free (2026-10-18)
+-- AgxP — the shared budget of free accounts (2026-10-18)
 --
 -- RUN THIS BEFORE deploying the code that reads it (lib/entitlement-server.ts).
 --

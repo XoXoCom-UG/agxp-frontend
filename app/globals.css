@@ -11,7 +11,7 @@
    only the values in this block ever need to move.
    ============================================================================= */
 :root {
-  /* Neutral near-black graphite (Ana, 2026-09-27: "gri negru", not dark
+  /* Neutral near-black graphite (Ana, 2026-09-27: "black grey", not dark
      blue). The blue lives only in the accent and in the lights behind the
      panels, so the surfaces themselves carry no hue. */
   --background:#060607;
@@ -122,7 +122,7 @@
 }
 
 html.light {
-  /* Light, take two (Ana, 2026-10-01: "arată bine cam numa pe dark").
+  /* Light, take two (Ana, 2026-10-01: "it only looks good on dark").
      The first light theme was the dark one inverted: a #FAFAFA room under
      white glass, so every surface was white on white and the screen had no
      edges. Light needs the opposite structure — a cool grey desk and solid

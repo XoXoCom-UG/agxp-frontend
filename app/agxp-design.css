@@ -4642,12 +4642,12 @@ h1, h2, h3, .picker-card-title, .panel-head h2, .ah-text h2, .md-h1, .md-h2, .do
 
    Three things off the same annotated screenshot:
 
-     "colorgradienturi sau ceva să fie în afara la griul ăsta, să mai fie
-      combinat cu un accent (pe care să îl modifici din setări)"
-     "poate așa ceva în stilul ăsta, dar să se și miște super lent, ca niște
-      puncte — cât să pară că e moving, dar nu distracting"
-     "poate liquid glass asemănător cu cel de pe iPhone, să poți alege în
-      setări cât liquid glass să fie"
+     "color gradients or something outside this grey, combined with an
+      accent (which you can change from the settings)"
+     "maybe something in this style, but also moving super slowly, like
+      dots — enough to look like it's moving, but not distracting"
+     "maybe liquid glass similar to the one on the iPhone, so you can choose
+      in the settings how much liquid glass there is"
 
    Round 3 (above) had taken every trace of colour out of the room. This puts
    it back — but as the ACCENT, never as a hardcoded blue, so picking Teal or
@@ -5345,8 +5345,8 @@ html[data-glass="solid"] .agx-tabs.navbar::after{ backdrop-filter:none; backgrou
   position:relative; flex:none; min-width:0; height:152px;
   display:flex; flex-direction:column; justify-content:space-between; gap:var(--sp-3);
   padding:var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); border-radius:var(--radius-lg);
-  /* Thick glass over the role card's light (Ana, 2026-10-01: "o sticlă mai
-     groasă"). Thickness is three things: a more frosted body (heavier blur,
+  /* Thick glass over the role card's light (Ana, 2026-10-01: "a thicker
+     glass"). Thickness is three things: a more frosted body (heavier blur,
      a denser tint), light caught INSIDE the top of the pane, and a darker
      band inside the bottom edge where the glass turns away — a bevel read
      from the inside, with no white outline around it. */
@@ -5645,7 +5645,7 @@ button.agx-info-row{ width:100%; border:0; background:none; font:inherit; text-a
 }
 
 /* =============================================================================
-   THE TWO WAYS IN — 2026-10-01 (Ana: "fă mai bine butoanele alea").
+   THE TWO WAYS IN — 2026-10-01 (Ana: "make those buttons better").
 
    The seat lost its "Your consultant" headline; the cards carry it now. They
    no longer stretch to the panel's full height with the words floating at
@@ -5656,7 +5656,7 @@ button.agx-info-row{ width:100%; border:0; background:none; font:inherit; text-a
 .panel > .panel-head.panel-head-back{ padding:var(--sp-4) var(--sp-5) 0; justify-content:flex-start; }
 
 /* Two big cards, a picture and one line each (Ana, 2026-10-01: "super
-   puțin text"), a step smaller than the whole seat, with light in them:
+   little text"), a step smaller than the whole seat, with light in them:
    two blurred glows behind the robot and a soft pool it stands in. */
 .panel .pick-empty:not(.pick-waiting){ justify-content:center; align-items:center; padding:var(--sp-6); }
 .panel .pick-cards{
@@ -5790,7 +5790,7 @@ html.light .panel .pick-empty .picker-card::after{ opacity:.16; }
 }
 
 /* =============================================================================
-   LIGHT, PROPERLY — 2026-10-01 (Ana: "arată bine cam numa pe dark").
+   LIGHT, PROPERLY — 2026-10-01 (Ana: "it only looks good on dark").
 
    Every pass above was drawn on the dark theme and then given an html.light
    line that turned its glass white. On a #FAFAFA room that made the whole
@@ -6861,8 +6861,8 @@ html.light .tr-seat[data-state="active"] .ts-end{ color:var(--acc-ink); }
   display:flex; flex-direction:column; align-items:center; text-align:center;
   padding:clamp(16px, 3vh, 40px) clamp(16px, 3vw, 48px);
 }
-/* Start, under the pair. The hero button's blue (Ana, 2026-10-15: "albastru ăla
-   care era înainte"): re-pointing --go repaints fill, edge and glow, the same
+/* Start, under the pair. The hero button's blue (Ana, 2026-10-15: "that blue
+   from before"): re-pointing --go repaints fill, edge and glow, the same
    way .start-wrap does for the pill that used to be in the bar. */
 .tready-start{
   --go:var(--primary-soft);
@@ -9858,7 +9858,7 @@ html.light .panel.pp{ background:#F5F6F8; }
 html.light .panel.pp .pp-side-btn{ background:#fff; }
 
 /* =============================================================================
-   CLEANER (2026-12-02, Tudor: "mai frumos si mai clean tot")
+   CLEANER (2026-12-02, Tudor: "nicer and cleaner overall")
    One kind of tab everywhere — underlined, neutral, no blue — and fewer boxes
    on the start screen: the buttons beside the sheet are plain rows, the empty
    methods list in the Cockpit has no frame.
@@ -10084,8 +10084,8 @@ html.light .qs-prompt{ background:#fff; color:#16171A; border:1px solid rgba(0,0
 @media (hover:hover) and (pointer:fine){ .cs-team-btn:hover{ border-color:color-mix(in srgb, var(--foreground) 35%, transparent); } }
 
 /* =============================================================================
-   PROMPT PAD, SYMMETRIC (2026-12-03, Tudor: "mai frumos, mai simetric, mai
-   intuitiv"). Last in the file so it settles the layers above instead of
+   PROMPT PAD, SYMMETRIC (2026-12-03, Tudor: "nicer, more symmetric, more
+   intuitive"). Last in the file so it settles the layers above instead of
    adding one between them. One centred column: the question, the field across
    the full width, then the three helpers as an equal row of three under it.
    The field's bar mirrors itself — the fast way in (or the five-dot reading
@@ -10468,7 +10468,7 @@ html.light .pp-paper:focus-within{ border-color:rgba(0,0,0,.12); box-shadow:0 18
 @media (prefers-reduced-motion:reduce){ .mp-doc-wait i{ animation:none; } }
 
 /* =============================================================================
-   THE DOCUMENT OF METHODS (Ana, 2026-12-04: "doar documentul")
+   THE DOCUMENT OF METHODS (Ana, 2026-12-04: "just the document")
    The Methods side is one document: each section is a method — what it is,
    what it says for this project, how much is there, what is missing — with
    Refine and Skip for now. It reads like a page, not a list of controls.
@@ -10708,8 +10708,8 @@ button[aria-busy="true"]:disabled{ opacity:1; cursor:progress; }
 @media (prefers-reduced-motion:reduce){ .bill-note{ animation:fadeIn 120ms linear; } }
 
 /* =============================================================================
-   PROJECT HISTORY, CLEAN (Ana, 2026-12-10: "mai clean, fara filtre care nu au
-   sens"). One column: a search and Active / Archived on one line, then the
+   PROJECT HISTORY, CLEAN (Ana, 2026-12-10: "cleaner, no filters that don't
+   make sense"). One column: a search and Active / Archived on one line, then the
    list, newest first. Each row is its name, the line under it and when it
    last moved. Written after the older rules above, which it overrides; the
    side card, sort and facts rules above are no longer drawn.

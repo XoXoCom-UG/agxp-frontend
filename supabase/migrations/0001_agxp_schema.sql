@@ -1,5 +1,5 @@
--- AgxP (Agentix Projects) — Faza 0: fundatia de date
--- Agenti (Consultant / Coach), skill-uri, metode si proiectele anterioare ale unui agent.
+-- AgxP (Agentix Projects) — Phase 0: the data foundation
+-- Agents (Consultant / Coach), skills, methods and an agent's previous projects.
 
 create extension if not exists "pgcrypto";
 

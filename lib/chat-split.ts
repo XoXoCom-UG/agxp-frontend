@@ -13,8 +13,8 @@ import { useSyncExternalStore } from "react";
  */
 
 const KEY = "agxp.chat-split";
-/** Ana, 2026-09-28: "sau măcar să ai un buton în setări de lock, și atunci să
- *  nu poți schimba dimensiunile la chaturi" — the drag is easy to do by
+/** Ana, 2026-09-28: "or at least have a lock button in settings, so that you
+ *  can't change the size of the chats" — the drag is easy to do by
  *  accident while reaching for the swap button, so it can be turned off and
  *  the width set from Settings alone. */
 const LOCK_KEY = "agxp.chat-split-locked";

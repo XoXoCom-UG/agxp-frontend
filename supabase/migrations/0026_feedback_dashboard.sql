@@ -1,21 +1,22 @@
--- AgxP — feedback: "problema grava" + panoul pentru echipa (2026-10-28)
+-- AgxP — feedback: "serious problem" + the team panel (2026-10-28)
 --
--- Ana, 2026-10-28: un dashboard unde se vad toate feedback-urile, si o casuta
--- prin care omul spune ca e o problema grava — atunci pleaca un email catre
--- ana@ si tudor@xoxocom.net (app/api/feedback/alert/route.ts).
+-- Ana, 2026-10-28: a dashboard where all the feedback can be seen, and a box
+-- through which the person says it is a serious problem — then an email goes to
+-- ana@ and tudor@xoxocom.net (app/api/feedback/alert/route.ts).
 --
 -- Safe to re-run, and safe whether 0025 was applied before or not (it has to be
 -- applied first: this adds to its table).
 --
---   serious      — omul a bifat "problema grava".
---   notified_at  — cand a plecat emailul. Il pune ruta de server, atomic, DOAR o
---                  data per rand; null la un rand grav = emailul n-a plecat,
---                  si panoul o arata.
+--   serious      — the person ticked "serious problem".
+--   notified_at  — when the email went out. The server route sets it, atomically,
+--                  ONLY once per row; null on a serious row = the email did not
+--                  go out, and the panel shows it.
 --
--- Echipa citeste prin doua functii, nu prin politici de select: ca team_usage()
--- (0022), ele intreaba is_team_member despre APELANT. Ascunderea panoului e o
--- politete, refuzul de aici e securitatea. Lista NU poarta conversatiile (pana
--- la 100 KB pe rand): una se citeste la cerere, cu team_feedback_conversation().
+-- The team reads through two functions, not through select policies: like
+-- team_usage() (0022), they ask is_team_member about the CALLER. Hiding the
+-- panel is a courtesy, the refusal here is the security. The list does NOT carry
+-- the conversations (up to 100 KB per row): one is read on request, with
+-- team_feedback_conversation().
 
 alter table agxp_feedback add column if not exists serious boolean not null default false;
 alter table agxp_feedback add column if not exists notified_at timestamptz;

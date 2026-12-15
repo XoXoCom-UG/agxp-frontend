@@ -23,7 +23,7 @@ const NO_QUERY = new URLSearchParams();
 
 /**
  * Project History: a search, Active / Archived, and the list, newest first
- * (Ana, 2026-12-10: "mai clean, fara filtre care nu au sens"). The filters by
+ * (Ana, 2026-12-10: "cleaner, no filters that don't make sense"). The filters by
  * period, agent type, industry and document, the overview card, the sort menu
  * and the status beside each row are gone: with one consultant per project and
  * the document written from the first prompt, they sorted projects by things

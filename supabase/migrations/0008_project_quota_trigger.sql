@@ -1,4 +1,4 @@
--- AgxP — limita de proiecte, aplicata in baza (2026-10-05)
+-- AgxP — the project limit, enforced in the database (2026-10-05)
 --
 -- 0007 left the project count as a browser-side check, which is fine for a
 -- clear message and useless against anyone who opens devtools. The token

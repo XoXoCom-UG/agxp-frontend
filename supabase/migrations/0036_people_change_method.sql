@@ -1,20 +1,20 @@
--- AgxP — metoda People & Change (Ana, 2026-12-04)
+-- AgxP — the People & Change method (Ana, 2026-12-04)
 --
--- Coach-ul a devenit Assistant: nu mai are interviul si documentul lui (Change
--- Plan). Metodele lui trec la consultant, ca O metoda cu trigger, People & Change
--- (lib/method-library.ts, peopleChange): consultantul o foloseste doar cand
--- proiectul schimba felul in care lucreaza oamenii. Toate tipurile de consultant
--- o au, in afara de Change Manager, care are deja toata partea de oameni.
+-- The Coach became the Assistant: it no longer has its own interview and document
+-- (Change Plan). Its methods move to the consultant, as ONE method with a trigger,
+-- People & Change (lib/method-library.ts, peopleChange): the consultant uses it
+-- only when the project changes the way people work. All consultant types have
+-- it, except the Change Manager, which already has the whole people side.
 --
--- Pickerul si Prompt Pad-ul leaga un agent de randurile din `methods` dupa NUME,
--- deci numele trebuie sa fie IDENTIC cu cel din TYPE_CATALOG (lib/agent-types.ts);
--- lib/agent-types.test.ts compara fisierul cu catalogul.
+-- The picker and the Prompt Pad link an agent to the rows in `methods` by NAME,
+-- so the name must be IDENTICAL to the one in TYPE_CATALOG (lib/agent-types.ts);
+-- lib/agent-types.test.ts compares the file with the catalog.
 --
--- Consultantii existenti primesc metoda si ei, dupa tagline (aceleasi taglines ca
--- in TYPE_CATALOG), ca lista de metode de pe card sa spuna ce face agentul.
+-- Existing consultants get the method too, by tagline (the same taglines as in
+-- TYPE_CATALOG), so the method list on the card says what the agent does.
 --
--- Safe to re-run: un nume care exista deja nu se mai insereaza, o legatura care
--- exista deja nu se dubleaza.
+-- Safe to re-run: a name that already exists is not inserted again, a link that
+-- already exists is not duplicated.
 
 insert into skills (name, description)
 values ('AI Transformation Roadmap', 'From the current state to a plan that can be carried out.')

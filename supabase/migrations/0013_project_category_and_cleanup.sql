@@ -1,33 +1,33 @@
--- AgxP — categorie per proiect si curatarea proiectelor goale (2026-10-13)
+-- AgxP — category per project and cleanup of empty projects (2026-10-13)
 --
--- Doua lucruri din sedinta cu Patryk din 9 oct.:
+-- Two things from the meeting with Patryk on 9 Oct.:
 --
---  1. Istoricul proiectelor se sorteaza si se coloreaza dupa categorie. Pana
---     acum industria nu era stocata nicaieri: se citea din markerele
---     [[INDUSTRY:]] ale mesajelor, scanand pana la 4000 de mesaje la fiecare
---     deschidere a istoricului. Acum agentul o scrie pe rand, odata.
+--  1. The project history is sorted and coloured by category. Until now the
+--     industry was not stored anywhere: it was read from the [[INDUSTRY:]]
+--     markers of the messages, scanning up to 4000 messages every time the
+--     history was opened. Now the agent writes it onto the row, once.
 --
---  2. Un chat deschis fara niciun mesaj nu trebuie sa ramana. Randul se
---     creeaza cand alegi un agent (assignAgent are nevoie de un proiect), deci
---     un start abandonat lasa un proiect gol — si, cum trigger-ul din 0008
---     numara randurile, il lasa si scazut din limita saptamanala.
+--  2. A chat opened without a single message must not linger. The row is
+--     created when you pick an agent (assignAgent needs a project), so an
+--     abandoned start leaves an empty project behind — and, since the trigger
+--     from 0008 counts rows, it also leaves it counted against the weekly limit.
 
 alter table agxp_projects add column if not exists category text;
 
--- Fara index: se filtreaza si se sorteaza pe lista proprie a utilizatorului,
--- care are zeci de randuri, nu milioane.
+-- No index: filtering and sorting happen on the user's own list, which has
+-- dozens of rows, not millions.
 
--- ── proiectele goale ────────────────────────────────────────────────────────
--- security INVOKER, deliberat: stergerea trece prin politica
--- agxp_projects_owner_delete (0003), deci apelantul nu poate atinge proiectele
--- altcuiva chiar daca ar da alt `keep`. Cascada spre mesaje si
--- delete_project_files() din 0011 curata restul.
+-- ── empty projects ──────────────────────────────────────────────────────────
+-- security INVOKER, on purpose: the delete goes through the policy
+-- agxp_projects_owner_delete (0003), so the caller cannot touch anyone else's
+-- projects even if they passed a different `keep`. The cascade to messages and
+-- delete_project_files() from 0011 clean up the rest.
 --
--- Doua conditii pe langa "fara mesaje":
---   * `keep` — proiectul deschis acum pe ecran, care e gol exact cat timp
---     utilizatorul inca scrie primul mesaj;
---   * mai vechi de 2 minute — o a doua fila sau un alt dispozitiv care tocmai
---     a ales un agent nu trebuie sa-si piarda proiectul pe sub picioare.
+-- Two conditions besides "no messages":
+--   * `keep` — the project currently open on screen, which is empty exactly as
+--     long as the user is still typing the first message;
+--   * older than 2 minutes — a second tab or another device that has just
+--     picked an agent must not have its project pulled out from under it.
 create or replace function discard_empty_projects(keep uuid default null)
 returns integer
 language plpgsql
@@ -53,11 +53,11 @@ $$;
 revoke all on function discard_empty_projects(uuid) from public;
 grant execute on function discard_empty_projects(uuid) to authenticated;
 
--- ── un singur proiect, la parasirea ecranului ───────────────────────────────
--- discard_empty_projects de mai sus asteapta 2 minute, deci un start parasit
--- imediat (alegi un agent, apesi "New task") ar ramane pana la urmatoarea
--- curatare. Ecranul de lucru il sterge pe al sau, la iesire, daca nu a primit
--- niciun mesaj. Tot security invoker: nu poate atinge proiectul altcuiva.
+-- ── a single project, when leaving the screen ───────────────────────────────
+-- discard_empty_projects above waits 2 minutes, so a start abandoned
+-- immediately (you pick an agent, press "New task") would stay until the next
+-- cleanup. The workspace screen deletes its own project on exit if it received
+-- no message. Also security invoker: it cannot touch anyone else's project.
 create or replace function discard_empty_project(target uuid)
 returns boolean
 language plpgsql

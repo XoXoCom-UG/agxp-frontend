@@ -1,37 +1,38 @@
--- Start ca flux durabil (Ana, 2026-12-11: "Refactor the Start workflow",
+-- Start as a durable flow (Ana, 2026-12-11: "Refactor the Start workflow",
 -- "Independent method execution", "Database and persistence").
 --
--- Pana acum Start-ul se intampla in browser: alegea un tip de consultant,
--- pornea cercetarea si scria documentul din tab. Inchis tabul, se oprea tot,
--- iar faptele stateau in localStorage. Acum:
+-- Until now Start happened in the browser: it chose a consultant type, started
+-- the research and wrote the document from the tab. Close the tab and everything
+-- stopped, and the facts lived in localStorage. Now:
 --
---   * agxp_project_workflows  — o linie pe proiect: ce a scris omul (input),
---     contextul structurat, planul validat (cu versiune), ordinea de executie,
---     configuratia consultantului dinamic, informatiile lipsa, starea.
---   * agxp_project_methods    — fiecare metoda aleasa, cu prioritatea,
---     motivul, dependentele, starea ei proprie (queued, waiting_for_
---     dependencies, researching, generating, preliminary, completed, failed),
---     rezultatul (sectiunile documentului), ce lipseste si eroarea.
---   * agxp_project_research   — ce a gasit fiecare agent de cercetare, cu
---     sursa: faptele stau acum in baza de date, nu in browser.
---   * agxp_jobs               — coada durabila. Fiecare pas (planul, o
---     cercetare, o metoda) e un job cu cheie unica pe proiect, deci un Start
---     repetat sau un job reincercat nu face nimic de doua ori. Un job ia un
---     "lease" (locked_until); daca serverul moare, alt worker il preia dupa
---     expirare. Tokenii, costul estimat si cel real, durata si eroarea se
---     scriu pe job.
+--   * agxp_project_workflows  — one row per project: what the person wrote
+--     (input), the structured context, the validated plan (with version), the
+--     execution order, the dynamic consultant's configuration, the missing
+--     information, the status.
+--   * agxp_project_methods    — each chosen method, with its priority, reason,
+--     dependencies, its own status (queued, waiting_for_dependencies,
+--     researching, generating, preliminary, completed, failed), the result
+--     (the document's sections), what is missing and the error.
+--   * agxp_project_research   — what each research agent found, with the
+--     source: the facts now live in the database, not in the browser.
+--   * agxp_jobs               — the durable queue. Every step (the plan, a
+--     piece of research, a method) is a job with a key unique per project, so a
+--     repeated Start or a retried job does nothing twice. A job takes a
+--     "lease" (locked_until); if the server dies, another worker takes it over
+--     after it expires. Tokens, estimated and real cost, duration and the error
+--     are written on the job.
 --
--- Joburile le ruleaza app/api/jobs/run (lib/job-runner.ts), pornit imediat de
--- Start si de fiecare job terminat, ca nimic sa nu depinda de un tab deschis.
+-- The jobs are run by app/api/jobs/run (lib/job-runner.ts), started immediately
+-- by Start and by every finished job, so nothing depends on an open tab.
 --
--- Doar service role scrie in tabelele astea (functiile de mai jos sunt doar
--- pentru el). Omul le poate citi pe ale lui (owner_id = auth.uid()), si prin
--- Realtime, ca ecranul sa se actualizeze singur.
+-- Only the service role writes to these tables (the functions below are only
+-- for it). A person can read their own (owner_id = auth.uid()), and through
+-- Realtime, so the screen updates by itself.
 --
--- Nimic nu se sterge si nimic existent nu se schimba: proiectele vechi nu au
--- workflow si merg ca inainte. Se poate rula de mai multe ori.
+-- Nothing is deleted and nothing existing is changed: old projects have no
+-- workflow and work as before. It can be run more than once.
 
--- ── lease-uri noi: planul si metodele ─────────────────────────────────────
+-- ── new leases: the plan and the methods ──────────────────────────────────
 alter table agxp_ai_leases drop constraint if exists agxp_ai_leases_kind_check;
 alter table agxp_ai_leases
   add constraint agxp_ai_leases_kind_check check (kind in ('chat', 'title', 'research', 'plan', 'method'));
@@ -58,7 +59,7 @@ create table if not exists agxp_project_workflows (
   unique (owner_id, idempotency_key)
 );
 
--- ── metodele proiectului ───────────────────────────────────────────────────
+-- ── the project's methods ──────────────────────────────────────────────────
 create table if not exists agxp_project_methods (
   id                 uuid primary key default gen_random_uuid(),
   project_id         uuid not null references agxp_projects(id) on delete cascade,
@@ -87,7 +88,7 @@ create table if not exists agxp_project_methods (
 );
 create index if not exists agxp_project_methods_project_idx on agxp_project_methods(project_id);
 
--- ── cercetarea proiectului ─────────────────────────────────────────────────
+-- ── the project's research ─────────────────────────────────────────────────
 create table if not exists agxp_project_research (
   project_id uuid not null references agxp_projects(id) on delete cascade,
   owner_id   uuid not null references auth.users(id) on delete cascade,
@@ -101,7 +102,7 @@ create table if not exists agxp_project_research (
   primary key (project_id, agent)
 );
 
--- ── coada de joburi ────────────────────────────────────────────────────────
+-- ── the job queue ──────────────────────────────────────────────────────────
 create table if not exists agxp_jobs (
   id                       uuid primary key default gen_random_uuid(),
   project_id               uuid not null references agxp_projects(id) on delete cascade,
@@ -135,7 +136,7 @@ create table if not exists agxp_jobs (
 create index if not exists agxp_jobs_ready_idx on agxp_jobs(status, run_after);
 create index if not exists agxp_jobs_project_idx on agxp_jobs(project_id);
 
--- ── RLS: fiecare isi citeste doar ale lui, nimeni nu scrie din browser ────
+-- ── RLS: everyone reads only their own, nobody writes from the browser ────
 alter table agxp_project_workflows enable row level security;
 alter table agxp_project_methods   enable row level security;
 alter table agxp_project_research  enable row level security;
@@ -154,7 +155,7 @@ revoke insert, update, delete on agxp_project_workflows, agxp_project_methods, a
   from anon, authenticated;
 revoke all on agxp_project_workflows, agxp_project_methods, agxp_project_research, agxp_jobs from anon;
 
--- ── Realtime: ecranul vede starea metodelor fara refresh ──────────────────
+-- ── Realtime: the screen sees the methods' status without a refresh ───────
 do $$
 declare t text;
 begin
@@ -168,10 +169,10 @@ begin
   end if;
 end $$;
 
--- ── Start: proiect, echipa, workflow si primul job, intr-o tranzactie ─────
--- Idempotent pe (owner, cheie): al doilea Start cu aceeasi cheie primeste
--- proiectul primului, fara sa numere inca un proiect in luna. Triggerul de
--- cota (0008/0038) refuza ca inainte cand luna e folosita.
+-- ── Start: project, team, workflow and first job, in one transaction ──────
+-- Idempotent on (owner, key): a second Start with the same key gets the first
+-- one's project, without counting another project in the month. The quota
+-- trigger (0008/0038) refuses as before when the month is used up.
 create or replace function agxp_start_project(
   p_owner         uuid,
   p_key           text,
@@ -244,12 +245,12 @@ begin
 end;
 $$;
 
--- ── worker: ia joburile gata de rulat ─────────────────────────────────────
--- Gata = in coada si cu timpul venit, sau "running" cu lease-ul expirat
--- (serverul lui a murit). Dependentele trebuie sa fie terminate — reusite SAU
--- esuate: o cercetare esuata nu opreste metoda, care se scrie preliminar.
--- Un job care si-a epuizat incercarile si a ramas blocat e marcat esuat,
--- impreuna cu metoda sau cercetarea lui, inainte de a lua altele.
+-- ── worker: takes the jobs that are ready to run ──────────────────────────
+-- Ready = queued and due, or "running" with an expired lease (its server
+-- died). Dependencies must be finished — succeeded OR failed: a failed piece of
+-- research does not stop the method, which is written as preliminary.
+-- A job that has used up its attempts and stayed stuck is marked failed,
+-- together with its method or research, before others are taken.
 create or replace function agxp_claim_jobs(p_worker text, p_limit integer, p_lease_seconds integer)
 returns setof agxp_jobs
 language plpgsql
@@ -302,14 +303,14 @@ begin
 end;
 $$;
 
--- ── worker: inchide un job ────────────────────────────────────────────────
--- Doar workerul care il tine (locked_by) il poate inchide: un worker intarziat
--- nu suprascrie ce a facut altul dupa ce lease-ul i-a expirat.
---   done   — gata
---   failed — gata, fara rezultat
---   retry  — inca o data dupa p_retry_seconds, daca mai are incercari
---   defer  — contul era ocupat (lease AI): mai tarziu, fara sa consume o incercare
--- Tokenii, costul si durata se ADUNA peste incercari.
+-- ── worker: closes a job ──────────────────────────────────────────────────
+-- Only the worker that holds it (locked_by) can close it: a late worker does
+-- not overwrite what another did after its lease expired.
+--   done   — finished
+--   failed — finished, no result
+--   retry  — once more after p_retry_seconds, if it has attempts left
+--   defer  — the account was busy (AI lease): later, without using up an attempt
+-- Tokens, cost and duration are ADDED up across attempts.
 create or replace function agxp_finish_job(
   p_job uuid, p_worker text, p_outcome text, p_error text, p_retry_seconds integer, p_usage jsonb
 ) returns text
@@ -347,10 +348,11 @@ begin
 end;
 $$;
 
--- ── starea proiectului dupa fiecare job ───────────────────────────────────
--- running cat mai e ceva de facut; completed cand toate metodele au rezultat
--- complet; partial cand una a esuat sau e doar preliminara; failed doar cand
--- nici planul nu s-a putut face. O metoda esuata nu face proiectul esuat.
+-- ── the project's status after every job ──────────────────────────────────
+-- running as long as there is something left to do; completed when all methods
+-- have a complete result; partial when one failed or is only preliminary; failed
+-- only when not even the plan could be made. A failed method does not make the
+-- project failed.
 create or replace function agxp_refresh_workflow(p_project uuid) returns text
 language plpgsql
 security definer
@@ -394,7 +396,7 @@ grant execute on function agxp_claim_jobs(text, integer, integer) to service_rol
 grant execute on function agxp_finish_job(uuid, text, text, text, integer, jsonb) to service_role;
 grant execute on function agxp_refresh_workflow(uuid) to service_role;
 
--- Verificare: patru tabele cu RLS, trei in Realtime, patru functii.
+-- Check: four tables with RLS, three in Realtime, four functions.
 select c.relname, c.relrowsecurity
   from pg_class c where c.relname in ('agxp_project_workflows', 'agxp_project_methods', 'agxp_project_research', 'agxp_jobs');
 select tablename from pg_publication_tables where pubname = 'supabase_realtime' and tablename like 'agxp_project_%';

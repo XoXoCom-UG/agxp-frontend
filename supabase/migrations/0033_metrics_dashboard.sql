@@ -1,38 +1,39 @@
--- AgxP — dashboardul de metrici pentru sef si marketing (2026-11-19)
+-- AgxP — the metrics dashboard for the boss and marketing (2026-11-19)
 --
--- O pagina (/metrics) care arata cum merge produsul: conturi noi, cine e activ,
--- proiecte, documente terminate, ce tipuri de consultant se aleg, cat costa.
--- Totul aici e construit ca sa fie GREU de citit de cine nu trebuie:
+-- A page (/metrics) that shows how the product is doing: new accounts, who is
+-- active, projects, finished documents, which consultant types get chosen, what
+-- it costs. Everything here is built to be HARD to read for anyone who should not:
 --
---   1. Un drept separat: agxp_metrics_viewers. NU e can_switch_plan — cine vede
---      metricile nu poate schimba planuri si nu poate face chei.
---   2. Doua conditii deodata, ca la echipa (0012): randul in agxp_metrics_viewers
---      SI adresa confirmata pe @xoxocom.net. Un rand pus din greseala nu deschide
---      nimic de pe o adresa privata.
---   3. 2FA obligatoriu: tokenul trebuie sa fie aal2 (cod din aplicatia de
---      autentificare, verificat in sesiunea asta). O parola furata nu ajunge.
---   4. Doar totaluri. Nicio functie de aici nu intoarce emailuri de clienti, nume
---      de proiecte sau text din conversatii. Grupurile mai mici de 5 conturi sunt
---      ascunse ("< 5"), ca un filtru sa nu arate cine e cine.
---   5. Fiecare cerere se scrie in agxp_metrics_access_log — si cele refuzate.
---      Jurnalul nu are nicio politica: nici cei care se uita nu il pot sterge.
+--   1. A separate right: agxp_metrics_viewers. It is NOT can_switch_plan — whoever
+--      sees the metrics cannot change plans and cannot make keys.
+--   2. Two conditions at once, as with the team (0012): the row in
+--      agxp_metrics_viewers AND a confirmed @xoxocom.net address. A row added by
+--      mistake opens nothing from a private address.
+--   3. Mandatory 2FA: the token must be aal2 (a code from the authenticator app,
+--      verified in this session). A stolen password is not enough.
+--   4. Totals only. No function here returns customer emails, project names or
+--      text from conversations. Groups smaller than 5 accounts are hidden
+--      ("< 5"), so a filter cannot show who is who.
+--   5. Every request is written to agxp_metrics_access_log — refused ones too.
+--      The log has no policy: not even those who look at the metrics can delete it.
 --
--- Refuzurile NU se fac cu raise exception: un raise ar anula si randul din jurnal.
--- Functia intoarce {"refused": "..."} si ruta (app/api/metrics) raspunde 403.
+-- Refusals are NOT done with raise exception: a raise would also roll back the
+-- log row. The function returns {"refused": "..."} and the route (app/api/metrics)
+-- answers 403.
 --
--- CUM DAI ACCES (doar din SQL editor — nu exista alt drum):
+-- HOW TO GRANT ACCESS (only from the SQL editor — there is no other way):
 --
 --   insert into agxp_metrics_viewers (user_id, note)
---   select id, 'sef' from auth.users where lower(email) = 'nume@xoxocom.net';
+--   select id, 'boss' from auth.users where lower(email) = 'name@xoxocom.net';
 --
--- CUM IL IEI:   delete from agxp_metrics_viewers where user_id = '...';
--- CINE ARE:     select u.email, v.note, v.granted_at, is_metrics_viewer(v.user_id)
---                 from agxp_metrics_viewers v join auth.users u on u.id = v.user_id;
--- CINE S-A UITAT: select * from agxp_metrics_access_log order by at desc limit 100;
+-- HOW TO REMOVE IT:   delete from agxp_metrics_viewers where user_id = '...';
+-- WHO HAS IT:         select u.email, v.note, v.granted_at, is_metrics_viewer(v.user_id)
+--                       from agxp_metrics_viewers v join auth.users u on u.id = v.user_id;
+-- WHO HAS LOOKED:     select * from agxp_metrics_access_log order by at desc limit 100;
 --
 -- Safe to re-run.
 
--- ── Cine are voie ───────────────────────────────────────────────────────────
+-- ── Who is allowed ──────────────────────────────────────────────────────────
 create table if not exists agxp_metrics_viewers (
   user_id    uuid primary key references auth.users(id) on delete cascade,
   note       text,
@@ -40,9 +41,9 @@ create table if not exists agxp_metrics_viewers (
 );
 
 alter table agxp_metrics_viewers enable row level security;
--- Nicio politica: un cont logat nu poate citi lista si nu se poate adauga singur.
+-- No policy: a signed-in account cannot read the list and cannot add itself.
 
--- ── Jurnalul ────────────────────────────────────────────────────────────────
+-- ── The log ─────────────────────────────────────────────────────────────────
 create table if not exists agxp_metrics_access_log (
   id      bigint generated always as identity primary key,
   user_id uuid references auth.users(id) on delete set null,
@@ -56,10 +57,10 @@ create index if not exists agxp_metrics_access_log_at_idx on agxp_metrics_access
 create index if not exists agxp_metrics_access_log_user_idx on agxp_metrics_access_log(user_id, at desc);
 
 alter table agxp_metrics_access_log enable row level security;
--- Nicio politica: se scrie doar din functiile de mai jos, se citeste doar prin
--- metrics_access_log() (cu drept + 2FA) sau din SQL editor.
+-- No policy: it is written only from the functions below, and read only through
+-- metrics_access_log() (with the right + 2FA) or from the SQL editor.
 
--- ── Regula, intr-un singur loc ──────────────────────────────────────────────
+-- ── The rule, in one place ──────────────────────────────────────────────────
 create or replace function is_metrics_viewer(p_user uuid)
 returns boolean
 language sql
@@ -77,12 +78,12 @@ as $$
   );
 $$;
 
--- Ca is_team_member: primeste orice uuid, deci nu e pentru clienti.
+-- Like is_team_member: it takes any uuid, so it is not for customers.
 revoke all on function is_metrics_viewer(uuid) from public, anon, authenticated;
 grant execute on function is_metrics_viewer(uuid) to service_role;
 
--- aal2 = sesiunea a trecut prin al doilea factor. Claim-ul vine din tokenul
--- semnat de Supabase, nu din ce trimite browserul.
+-- aal2 = the session went through the second factor. The claim comes from the
+-- token signed by Supabase, not from what the browser sends.
 create or replace function metrics_mfa_ok()
 returns boolean
 language sql
@@ -94,8 +95,8 @@ $$;
 
 revoke all on function metrics_mfa_ok() from public, anon, authenticated;
 
--- Scrie in jurnal. Un refuz se scrie cel mult o data pe minut per cont, ca un
--- cont care apasa in bucla sa nu umple tabela.
+-- Writes to the log. A refusal is written at most once a minute per account, so
+-- an account that keeps clicking in a loop does not fill the table.
 create or replace function metrics_log(p_what text, p_outcome text)
 returns void
 language plpgsql
@@ -115,8 +116,9 @@ end $$;
 
 revoke all on function metrics_log(text, text) from public, anon, authenticated;
 
--- Ce stie pagina ca sa decida ce deseneaza: are drept? a trecut de 2FA?
--- Despre APELANT, fara argument — nu poate fi indreptata spre alt cont.
+-- What the page knows in order to decide what to draw: does it have the right?
+-- did it pass 2FA? About the CALLER, with no argument — it cannot be aimed at
+-- another account.
 create or replace function metrics_access()
 returns jsonb
 language sql
@@ -133,8 +135,8 @@ $$;
 revoke all on function metrics_access() from public, anon;
 grant execute on function metrics_access() to authenticated;
 
--- Poarta comuna a functiilor de date. Intoarce null cand se poate continua,
--- altfel motivul refuzului (deja scris in jurnal).
+-- The gate shared by the data functions. Returns null when it may continue,
+-- otherwise the reason for the refusal (already written to the log).
 create or replace function metrics_gate(p_what text)
 returns text
 language plpgsql
@@ -159,20 +161,21 @@ end $$;
 
 revoke all on function metrics_gate(text) from public, anon, authenticated;
 
--- ── Cifrele ─────────────────────────────────────────────────────────────────
--- p_days: fereastra graficelor (7..180). p_include_team: false = fara conturile
--- @xoxocom.net, adica doar clientii reali; costul e mereu TOTAL (banii sunt reali
--- indiferent cine i-a cheltuit).
+-- ── The figures ─────────────────────────────────────────────────────────────
+-- p_days: the window of the charts (7..180). p_include_team: false = without the
+-- @xoxocom.net accounts, that is only real customers; the cost is always the
+-- TOTAL (the money is real no matter who spent it).
 --
--- "Cont AgxP" = un cont cu rand in agxp_entitlements (a intrat cu cheie). Baza e
--- comuna cu o aplicatie mai veche, deci auth.users singur ar numara si conturile ei.
+-- "AgxP account" = an account with a row in agxp_entitlements (it came in with a
+-- key). The database is shared with an older application, so auth.users alone
+-- would also count its accounts.
 --
--- "Document terminat" = prima replica cu [[DOC:]] intr-o conversatie (proiect +
--- panou). Regenerarile nu se numara de doua ori — ca in lib/team-stats.ts.
+-- "Finished document" = the first reply with [[DOC:]] in a conversation (project +
+-- panel). Regenerations are not counted twice — as in lib/team-stats.ts.
 create or replace function metrics_overview(p_days integer default 30, p_include_team boolean default false)
 returns jsonb
 language plpgsql
--- volatile, nu stable: scrie in jurnal.
+-- volatile, not stable: it writes to the log.
 security definer
 set search_path = public, auth
 as $$
@@ -182,7 +185,7 @@ declare
   v_from    date;
   v_today   date := (now() at time zone 'utc')::date;
   v_month   date := date_trunc('month', now() at time zone 'utc')::date;
-  v_k       integer := 5;   -- grupurile sub v_k conturi/proiecte se ascund
+  v_k       integer := 5;   -- groups under v_k accounts/projects are hidden
   v_result  jsonb;
 begin
   v_refused := metrics_gate('overview:' || v_days || case when p_include_team then ':team' else '' end);
@@ -274,7 +277,7 @@ begin
       'with_doc',      (select count(distinct owner_id) from docs)
     ),
     'series', (select s from series),
-    -- Sub v_k: numarul nu pleaca din baza, doar "small".
+    -- Under v_k: the number does not leave the database, only "small".
     'consultant_types', coalesce((
       select jsonb_agg(case when n >= v_k
                             then jsonb_build_object('tagline', tagline, 'n', n)
@@ -293,7 +296,7 @@ begin
                'seats_used', coalesce(sum(used_count), 0),
                'seats_total', coalesce(sum(max_uses), 0))
         from agxp_beta_keys),
-    -- Bani: toate conturile, pe luna calendaristica (agxp_usage tine o luna pe rand).
+    -- Money: all accounts, per calendar month (agxp_usage keeps one month per row).
     'cost', jsonb_build_object(
       'month_micro_usd',      (select coalesce(sum(cost_micro_usd), 0) from agxp_usage where period_start >= v_month),
       'last_month_micro_usd', (select coalesce(sum(cost_micro_usd), 0) from agxp_usage
@@ -315,13 +318,13 @@ end $$;
 revoke all on function metrics_overview(integer, boolean) from public, anon;
 grant execute on function metrics_overview(integer, boolean) to authenticated;
 
--- Cine s-a uitat, ultimele 100. Emailul apare doar pentru cei cu drept; un cont
--- refuzat apare ca "alt cont" — un client care a nimerit adresa nu devine un
--- nume pe ecranul marketingului.
+-- Who has looked, the last 100. The email appears only for those with the right;
+-- a refused account appears as "another account" — a customer who happened to hit
+-- the address does not become a name on marketing's screen.
 create or replace function metrics_access_log()
 returns jsonb
 language plpgsql
--- volatile, nu stable: scrie in jurnal.
+-- volatile, not stable: it writes to the log.
 security definer
 set search_path = public, auth
 as $$

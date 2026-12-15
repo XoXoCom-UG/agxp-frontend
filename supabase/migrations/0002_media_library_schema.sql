@@ -4,9 +4,9 @@
 -- file and migrate_videos_channels.sql entirely. Kept here for reference in
 -- case AgxP splits onto its own project later.
 --
--- AgxP — biblioteca de continut video mostenita din baza veche (bi-agent-frontend).
--- Videouri YouTube analizate (calitate, categorii, insight-uri de business) plus
--- embeddings pentru retrieval semantic (folosit in fazele viitoare de RAG).
+-- AgxP — the video content library inherited from the old database (bi-agent-frontend).
+-- Analyzed YouTube videos (quality, categories, business insights) plus
+-- embeddings for semantic retrieval (used in future RAG phases).
 
 create extension if not exists "vector";
 

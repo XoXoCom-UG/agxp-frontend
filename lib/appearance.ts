@@ -5,9 +5,10 @@ import { useSyncExternalStore } from "react";
 /**
  * How much the room moves, and how much of it you can see through.
  *
- * Ana, 2026-09-28: "liquid glass asemănător cu cel de pe iPhone, să poți
- * alege în setări cât liquid glass să fie" and a background that drifts
- * "super lent […] cât să pară că e moving, dar nu distracting".
+ * Ana, 2026-09-28: "liquid glass similar to the one on the iPhone, so you can
+ * choose in settings how much liquid glass there is" and a background that
+ * drifts "super slow […] just enough that it seems to be moving, but not
+ * distracting".
  *
  * Two preferences, one store. Both are written onto <html> as data
  * attributes and read back by the stylesheet — every glass surface already

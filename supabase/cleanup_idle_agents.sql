@@ -1,32 +1,33 @@
 -- ============================================================================
--- CLEANUP — pastreaza pe echipa doar agentii care au facut ceva (Ana, 2026-10-01).
+-- CLEANUP — keep only the agents that did something (Ana, 2026-10-01).
 --
---   * ARHIVEAZA (nu sterge) orice agent fara niciun document terminat: niciun
---     Transformation Concept (consultant) si niciun Change Plan (coach). Un
---     agent arhivat apare in tab-ul "Archived" din dashboard si poate fi
---     readus cu "Restore". Cere migrarea 0006_agents_archive.sql rulata inainte.
---   * Pe cei ramasi ii ORDONEAZA: un agent fara tip (apare la "Other" in
---     dashboard, facut inainte sa existe tipurile) e mutat la tipul principal
---     al rolului — AI Strategy Consultant / AI Business Analyst — cat timp
---     acolo mai e loc (maxim 4). Cei cu cele mai multe documente primii.
---     Daca nu mai e loc, raman la "Other".
+--   * ARCHIVES (does not delete) every agent with no finished document: no
+--     Transformation Concept (consultant) and no Change Plan (coach). An
+--     archived agent shows up in the "Archived" tab of the dashboard and can be
+--     brought back with "Restore". Requires migration 0006_agents_archive.sql
+--     to have been run first.
+--   * SORTS the remaining ones: an agent without a type (shows up under "Other"
+--     in the dashboard, made before types existed) is moved to the role's main
+--     type — AI Strategy Consultant / AI Business Analyst — as long as there
+--     is still room there (4 at most). Those with the most documents first.
+--     If there is no more room, they stay under "Other".
 --
--- Un "document" e recunoscut exact ca in aplicatie (lib/message-markers.ts):
--- un raspuns al agentului cu marcajul [[DOC:]], SAU unul lung (> 1200 de
--- caractere) construit din cel putin 3 sectiuni "##".
--- Se numara pe toti userii — SQL Editor vede tot, fara RLS.
+-- A "document" is recognized exactly as in the app (lib/message-markers.ts):
+-- an agent reply with the [[DOC:]] marker, OR a long one (> 1200
+-- characters) built from at least 3 "##" sections.
+-- Counts across all users — the SQL Editor sees everything, no RLS.
 --
--- Rulează-l in SQL Editor, in DOI PASI:
---   1. PASUL 1 (preview): nu schimba nimic. Coloana "action" spune ce se
---      intampla cu fiecare agent. Uita-te peste ea.
---   2. PASUL 2: scoate "--" din fata lui si ruleaza-l. Face exact ce a
---      aratat preview-ul si afiseaza ce a arhivat / mutat.
+-- Run it in the SQL Editor, in TWO STEPS:
+--   1. STEP 1 (preview): changes nothing. The "action" column says what
+--      happens to each agent. Look it over.
+--   2. STEP 2: remove the "--" in front of it and run it. It does exactly what
+--      the preview showed and prints what it archived / moved.
 --
--- Nimic nu se sterge: agentul, proiectele, mesajele si documentele raman.
--- Agentii deja arhivati nu sunt atinsi.
+-- Nothing is deleted: the agent, the projects, the messages and the documents stay.
+-- Agents that are already archived are not touched.
 -- ============================================================================
 
--- ── PASUL 1: preview, nu schimba nimic ──────────────────────────────────────
+-- ── STEP 1: preview, changes nothing ────────────────────────────────────────
 with docs as (
   select a.id, a.type, a.name, a.tagline,
     (select count(*) from agxp_project_messages m
@@ -77,7 +78,7 @@ left join moves mv on mv.id = d.id
 order by (d.documents = 0) desc, d.type, d.documents desc, d.name;
 
 
--- ── PASUL 2: arhiveaza si muta (doar dupa ce ai verificat pasul 1) ─────────
+-- ── STEP 2: archive and move (only after checking step 1) ──────────────────
 -- with docs as (
 --   select a.id, a.type, a.name, a.tagline,
 --     (select count(*) from agxp_project_messages m

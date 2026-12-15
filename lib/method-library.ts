@@ -122,8 +122,8 @@ export const debate = (): MethodParts => part(
 
 /**
  * People & Change — the Coach's Change Plan, moved to the consultant (Ana,
- * 2026-12-04: "metodele coachului sunt la consultant ... depinde de promptul
- * userului"). Every consultant type except the Change Manager, who has the
+ * 2026-12-04: "the coach's methods belong to the consultant ... it depends on the
+ * user's prompt"). Every consultant type except the Change Manager, who has the
  * full people-side set of its own, carries it with a trigger: it runs when the
  * project changes how people work, and is skipped in one sentence otherwise.
  * The six stations of the old Change Plan (affected roles, mood and

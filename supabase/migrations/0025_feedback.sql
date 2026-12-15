@@ -1,20 +1,22 @@
--- AgxP — feedback de la testeri (2026-10-27)
+-- AgxP — feedback from testers (2026-10-27)
 --
--- Sedinta din 2026-10-23: un buton prin care testerii beta ne spun ce merge si
--- ce nu, cu o optiune clara — trimite si conversatia, sau nu. Conversatiile
--- pot contine secrete de afaceri, deci implicit NU pleaca nimic din ele.
+-- Meeting of 2026-10-23: a button through which beta testers tell us what works
+-- and what does not, with one clear option — send the conversation too, or not.
+-- Conversations can contain business secrets, so by default NOTHING of them
+-- leaves.
 --
 -- Safe to run before or after deploying the code that writes to it.
 --
--- Ca la agxp_reports (0020): omul poate INSERA propriile randuri si nimic
--- altceva — fara select, update, delete. Echipa citeste in SQL editor:
+-- As with agxp_reports (0020): a person can INSERT their own rows and nothing
+-- else — no select, update, delete. The team reads in the SQL editor:
 --
 --   select created_at, message, include_conversation, page, length(conversation) as chars
 --     from agxp_feedback order by created_at desc;
 --
--- `conversation` e o copie text a celor doua conversatii ale proiectului, luata
--- de browser DOAR cand omul a bifat. Ramane si dupa ce proiectul e sters (omul
--- a trimis-o, nu e legata de proiect) si dispare odata cu contul.
+-- `conversation` is a text copy of the project's two conversations, taken by the
+-- browser ONLY when the person ticked the box. It stays after the project is
+-- deleted (the person sent it, it is not tied to the project) and disappears
+-- with the account.
 
 create table if not exists agxp_feedback (
   id                    uuid primary key default gen_random_uuid(),
@@ -25,7 +27,7 @@ create table if not exists agxp_feedback (
   conversation          text check (char_length(conversation) <= 100000),
   page                  text check (char_length(page) <= 200),
   created_at            timestamptz not null default now(),
-  -- O conversatie fara bifa nu intra, oricine ar apela API-ul direct.
+  -- A conversation without the tick does not get in, whoever calls the API directly.
   constraint agxp_feedback_conversation_needs_consent
     check (include_conversation or conversation is null)
 );
@@ -38,7 +40,7 @@ drop policy if exists agxp_feedback_insert_own on agxp_feedback;
 create policy agxp_feedback_insert_own on agxp_feedback for insert to authenticated
   with check (
     user_id = auth.uid()
-    -- Doar despre un proiect al tau.
+    -- Only about a project of your own.
     and (
       project_id is null
       or exists (
@@ -48,8 +50,8 @@ create policy agxp_feedback_insert_own on agxp_feedback for insert to authentica
     )
   );
 
--- Un formular de feedback e si un mod de a umple un tabel (cu pana la 100 KB
--- pe rand). Douazeci pe zi e mult mai mult decat trimite cineva cinstit.
+-- A feedback form is also a way to fill a table (with up to 100 KB per row).
+-- Twenty a day is far more than anyone honest sends.
 create or replace function agxp_feedback_daily_cap() returns trigger
 language plpgsql
 security definer

@@ -33,8 +33,8 @@ const READY_ANCHORS = 2;
  * screen added later inherits it instead of being the one that forgot — the
  * same reason the beta gate lives there.
  *
- * Since 2026-12-04 (Ana: "nu vreau sa fie asa la inceput lung, vreau sa fie
- * doar efectiv pe aplicatie") the introduction is only the walk on the real
+ * Since 2026-12-04 (Ana: "I don't want it to be this long at the start, I want it to be
+ * only on the actual app") the introduction is only the walk on the real
  * screen: no stage of its own before it. The walk waits until the page has
  * rendered its anchors, because a walk mounted over a loading spinner finds
  * nothing to point at and ends at once.

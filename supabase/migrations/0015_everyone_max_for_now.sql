@@ -1,16 +1,16 @@
--- AgxP — toti userii pe Max, pana sunt gata planurile (2026-10-15)
+-- AgxP — all users on Max, until the plans are ready (2026-10-15)
 --
--- Aplicatia ii tine pe toti pe planul Max cat timp EVERYONE_IS_MAX din
--- lib/plans.ts e true. Baza are insa propria copie a doua limite, in
--- agxp_plan_limits: proiectele pe perioada (0008) si agentii pe tip (0014).
--- Fara randul de mai jos, un cont "free" ar fi vazut Max in aplicatie si ar fi
--- fost oprit de trigger la al treilea proiect pe luna sau la al doilea agent
--- de acelasi tip.
+-- The app keeps everyone on the Max plan while EVERYONE_IS_MAX in
+-- lib/plans.ts is true. The database, however, has its own copy of two limits,
+-- in agxp_plan_limits: projects per period (0008) and agents per type (0014).
+-- Without the row below, a "free" account would have seen Max in the app and
+-- would have been stopped by the trigger at the third project per month or at
+-- the second agent of the same type.
 --
--- Se ridica randurile free si mid la valorile lui max. Randurile din
--- agxp_entitlements nu se ating, deci fiecare cont isi pastreaza planul real.
+-- The free and mid rows are raised to max's values. The rows in
+-- agxp_entitlements are not touched, so each account keeps its real plan.
 --
--- CA SA REVII (cand EVERYONE_IS_MAX devine false), ruleaza:
+-- TO GO BACK (when EVERYONE_IS_MAX becomes false), run:
 --   update agxp_plan_limits set projects = 3,  period = 'month', agents_per_type = 1 where plan = 'free';
 --   update agxp_plan_limits set projects = 15, period = 'month', agents_per_type = 4 where plan = 'mid';
 

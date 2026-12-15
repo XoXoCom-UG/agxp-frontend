@@ -1,6 +1,6 @@
 /**
  * method-registry.ts — every consulting method in one place (Ana, 2026-12-10:
- * "nu mai există tipuri de consultanță, există doar metode").
+ * "there are no more consulting types, there are only methods").
  *
  * Until now a method existed only inside a consultant type: its question
  * (the station) and its part of the document (the section) sat in that type's
