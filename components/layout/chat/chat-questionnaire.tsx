@@ -50,13 +50,21 @@ export function ChatQuestionnaire({ questionnaire, writing = false, closed = fal
     // Until it exists the person sees that it is coming; afterwards, once the
     // answers are worked in, that everything is filled in.
     const empty = (questionnaire?.rounds.length ?? 0) === 0;
-    if (empty && (writing || (questionnaire && !questionnaire.checked))) {
+    if (empty && writing) {
       return (
         <div className="msg-agent cq-note" role="status" aria-live="polite">
-          <div className="txt"><span className="spinner" aria-hidden="true" />{writing
-            ? tr("Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.")
-            : tr("Your methods are ready. I'm putting together a few short questions so we can complete every one of them.")}</div>
+          <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.")}</div>
         </div>
+      );
+    }
+    if (empty && questionnaire && !questionnaire.checked) {
+      return (
+        <>
+          <MethodsTip />
+          <div className="msg-agent cq-note" role="status" aria-live="polite">
+            <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Your methods are ready. I'm putting together a few short questions so we can complete every one of them.")}</div>
+          </div>
+        </>
       );
     }
     const answeredAny = (questionnaire?.rounds ?? []).some(r => Object.keys(r.answers).length > 0);
@@ -66,7 +74,25 @@ export function ChatQuestionnaire({ questionnaire, writing = false, closed = fal
       </div>
     ) : null;
   }
-  return <Round key={round.round} round={round.round} questions={round.questions} onSend={onSend} />;
+  return (
+    <>
+      <MethodsTip />
+      <Round key={round.round} round={round.round} questions={round.questions} onSend={onSend} />
+    </>
+  );
+}
+
+/**
+ * What the buttons beside each method do, said once the first draft of every
+ * method is written and before the questions appear (Ana, 2026-12-17).
+ */
+function MethodsTip() {
+  const tr = useT();
+  return (
+    <div className="msg-agent cq-note cq-tip" role="note">
+      <div className="txt">{tr("Tip: tap + next to a method to refine it — I'll explain it more closely. Tap ↻ to have it rewritten once you've given me more information.")}</div>
+    </div>
+  );
 }
 
 const NUMBER_KEYS = "123456789";
