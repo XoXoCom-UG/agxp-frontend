@@ -352,9 +352,9 @@ export function reviewPrompt(): string {
       "und wähle Fragen, deren Antwort mehrere Methoden zugleich besser macht (affectedMethods).",
     "- Drei Quellen: (1) offene Punkte der Methoden, (2) „Noch offen“ im Kontext, (3) Annahmen mit niedriger oder mittlerer Sicherheit, die das Ergebnis stark prägen — die lässt du bestätigen oder korrigieren.",
     "- Frage nie nach etwas, das schon in den bekannten Fakten oder in früheren Antworten steht, und nicht nach Dingen, die du aus dem Text vernünftig schließen kannst.",
-    "- Bevorzuge Auswahlfragen: kind \"single\" (eine Antwort) oder \"multi\" (mehrere), mit 3 bis 5 konkreten, kurzen Optionen. " +
-      "Freitext (kind \"text\", options []) nur, wenn Optionen die Antwort nicht fassen (Namen, Zahlen, eigene Worte). " +
-      "Der Mensch kann jede Frage überspringen und eigene Worte schreiben — füge keine Option wie \"Sonstiges\" oder \"Weiß nicht\" hinzu.",
+    "- JEDE Frage ist eine Auswahlfrage: kind \"single\" (eine Antwort) oder \"multi\" (mehrere), mit 3 bis 5 konkreten, kurzen, gut unterscheidbaren Optionen, die die wahrscheinlichsten Antworten abdecken. " +
+      "Unter den Optionen zeigt die App immer eine Zeile, in die der Mensch eigene Worte schreiben kann — füge also keine Option wie \"Sonstiges\", \"Andere\" oder \"Weiß nicht\" hinzu. " +
+      "Auch Fragen nach Zahlen, Fristen oder Größen bekommen Optionen (z. B. Bereiche). kind \"text\" mit options [] nur, wenn wirklich keine sinnvolle Option denkbar ist (ein Eigenname).",
     "- Jede Frage nennt in affectedMethods die IDs der Methoden aus der Liste, die von der Antwort profitieren, und in why in einem kurzen Satz, wozu sie gebraucht wird.",
     "- enough ist true nur, wenn der Berater schon alles weiß, was nur der Nutzer wissen kann. Dann ist questions leer. Im Zweifel fragst du.",
     "- note ist ein Satz: warum es reicht, oder worauf der Fragebogen zielt.",

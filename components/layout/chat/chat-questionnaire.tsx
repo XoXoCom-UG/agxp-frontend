@@ -162,10 +162,10 @@ function Round({ round, questions, onSend }: {
         <p id={qid} className="cq-q">{q.label}</p>
         {q.why && <p className="cq-why">{q.why}</p>}
 
-        {q.kind === "text" ? (
-          <textarea className="cq-text" rows={3} maxLength={MAX_ANSWER} aria-labelledby={qid}
-            placeholder={tr("Write your answer")} value={own} onChange={e => change(q.id, { own: e.target.value })} />
-        ) : (
+        {/* Every question looks the same: numbered answer rows, then a last row where the person
+            can write their own words when none of the options fits (a question without
+            options is just that row). */}
+        {(
           <ul className="cq-opts" role={q.kind === "single" ? "radiogroup" : "group"} aria-labelledby={qid}>
             {q.options.map((o, i) => {
               const on = d.picked.includes(o);
@@ -184,7 +184,7 @@ function Round({ round, questions, onSend }: {
               <label className={`cq-opt cq-other${own.trim() ? " is-on" : ""}`}>
                 <span className="cq-n" aria-hidden="true">{Math.min(q.options.length + 1, 9)}</span>
                 <input className="cq-other-in" type="text" maxLength={MAX_ANSWER} disabled={busy !== null}
-                  placeholder={tr("Something else")} aria-label={`${q.label} — ${tr("Something else")}`}
+                  placeholder={q.options.length ? tr("Something else") : tr("Write your answer")} aria-label={`${q.label} — ${tr("Something else")}`}
                   value={own} onChange={e => write(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!last) go(step + 1); } }} />
               </label>

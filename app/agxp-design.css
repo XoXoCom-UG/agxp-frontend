@@ -11042,3 +11042,26 @@ html.light .install-hint{ border-color:rgba(16,24,40,0.08); box-shadow:0 18px 40
   background:color-mix(in srgb, var(--foreground) 8%, transparent); color:var(--muted-foreground);
 }
 @media (prefers-reduced-motion: reduce){ .install-hint{ animation:none; } }
+/* The consultant's answers read like Claude's: short paragraphs with air between them, lists in the
+   body size (the document's small list style is not for chat), bold terms that stand out, and
+   quiet headings that structure a longer answer without shouting. Chat only: the document keeps its own. */
+.msg-agent .txt p{ margin:0 0 var(--sp-3); }
+.msg-agent .txt :is(ul, ol){
+  margin:var(--sp-2) 0 var(--sp-3); padding-left:1.35em; gap:var(--sp-2);
+  font-size:inherit; color:inherit;
+}
+.msg-agent .txt li{ line-height:1.65; padding-left:2px; }
+.msg-agent .txt li::marker{ color:var(--muted-foreground); }
+.msg-agent .txt ol li::marker{ font-weight:600; font-family:inherit; }
+.msg-agent .txt strong{ color:var(--foreground); font-weight:600; }
+.msg-agent .txt :is(.md-h1, .md-h2, .md-h3, .md-h4){
+  font-size:1.14em; font-weight:650; color:var(--foreground); line-height:1.35; letter-spacing:-.01em;
+  margin:var(--sp-5) 0 var(--sp-2);
+}
+.msg-agent .txt > :is(.md-h1, .md-h2, .md-h3, .md-h4):first-child{ margin-top:0; }
+.msg-agent .txt .md-rule{ margin:var(--sp-4) 0; }
+.msg-agent .txt .md-quote{ margin:var(--sp-3) 0; }
+.msg-agent .txt :not(pre) > code{
+  padding:1px 6px; border-radius:6px; font-size:.88em;
+  background:color-mix(in srgb, var(--foreground) 9%, transparent);
+}
