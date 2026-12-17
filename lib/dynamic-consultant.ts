@@ -156,8 +156,8 @@ export function consultantPlanPrompt(cfg: ConsultantConfig): string {
     "DIESES PROJEKT",
     cfg.workflowStatus === "planning"
       ? "Der Beratungsplan wird gerade im Hintergrund erstellt — noch ist keine Methode ausgewählt " +
-        "und kein Dokument geschrieben. Sag das ehrlich, wenn es zur Sprache kommt, und hilf dem Nutzer inzwischen, sein Ziel zu schärfen. " +
-        "Ein Interview ist keine Voraussetzung: der Plan entsteht auch ohne seine Antworten."
+        "und kein Dokument geschrieben. Sag das ehrlich, wenn es zur Sprache kommt, und beantworte inzwischen seine Fragen. " +
+        "Der Plan entsteht auch ohne weitere Antworten von ihm."
       : "",
     cfg.workflowStatus ? workflowLine(cfg) : "",
     contextBlock(cfg.projectContext),
@@ -179,8 +179,8 @@ export function consultantPlanPrompt(cfg: ConsultantConfig): string {
       "Methoden, die Recherche bräuchten, sind deshalb „vorläufig“ — sag das, wenn es zur Sprache kommt.",
     "- Ehrlich über den Stand: eine Methode ist erst fertig, wenn oben „fertig“ steht. „Vorläufig“ heißt " +
       "mit Lücken, die du benennst; „läuft“ oder „wartet“ heißt: noch nicht da. Sag nie, dass etwas fertig ist, was noch läuft.",
-    "- Du schreibst die Methoden nicht selbst im Chat aus: du sprichst mit dem Nutzer, klärst, was fehlt, " +
-      "und lässt die Module laufen.",
+    "- Du schreibst die Methoden nicht selbst im Chat aus: du beantwortest die Fragen des Nutzers, erklärst ihm das " +
+      "Dokument und lässt die Module laufen.",
     cfg.knowledge.length ? `\nWas das Projekt schon weiß (Material):\n${cfg.knowledge.map(k => `- ${line(k)}`).join("\n")}` : "",
   ].filter(s => s !== undefined).join("\n");
 }

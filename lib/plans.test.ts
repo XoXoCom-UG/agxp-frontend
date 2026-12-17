@@ -126,3 +126,16 @@ test("upgrades go one step up and stop at Max", () => {
   assert.equal(isPaidPlan("free"), false);
   assert.equal(isPaidPlan("MAX"), false);
 });
+
+test("0042: an account flagged unlimited skips only the project count; the browser cannot set it", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/0042_unlimited_projects.sql", import.meta.url), "utf8");
+  assert.match(sql, /add column if not exists unlimited_projects boolean not null default false/);
+  // The flag returns early, before the plan's number is read ...
+  const early = sql.indexOf("if coalesce(v_all, false) then");
+  assert.ok(early > 0 && early < sql.indexOf("from agxp_plan_limits l where l.plan = v_plan"));
+  // ... and the weekly / monthly windows and the message stay as in 0008.
+  assert.match(sql, /date_trunc\('month'/);
+  assert.match(sql, /You have used all % projects your plan allows/);
+  // No policy lets a user write the row.
+  assert.doesNotMatch(sql, /create policy/i);
+});

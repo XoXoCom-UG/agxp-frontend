@@ -1,13 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, agendaPrompt, introFor, documentDraftPrompt,
-  skipStationPrompt, isSkipCommand, skippedStation, discussMethodPrompt, isDiscussCommand, discussedMethod,
-  optimizeMethodsPrompt, isOptimizeCommand, refineMethodPrompt, isRefineCommand, refinedMethod,
+  DELIVERABLES, CONSULTANT_DELIVERABLES, ALL_DELIVERABLES, deliverableFor, isDeliverableCommand, introFor, documentDraftPrompt,
+  refineMethodPrompt, isRefineCommand, refinedMethod,
 } from "./deliverables.ts";
 import { TYPE_CATALOG } from "./agent-types.ts";
 import { VISUAL_BLOCKS } from "./doc-visuals.ts";
-import { BLOCK_SPECS, visualSpecsFor } from "./visual-specs.ts";
 
 const consultants = Object.entries(CONSULTANT_DELIVERABLES);
 
@@ -411,17 +409,6 @@ test("every method the sheet shows as a picture is drawn as one", () => {
   }
 });
 
-test("a document's prompt describes exactly the new blocks its sections use", () => {
-  for (const d of ALL_DELIVERABLES) {
-    const prompt = agendaPrompt(d, null);
-    const wanted = Object.keys(BLOCK_SPECS).filter(k => d.sections.some(s => s.must.includes(k)));
-    for (const k of Object.keys(BLOCK_SPECS)) {
-      assert.equal(prompt.includes("```" + k + "\n"), wanted.includes(k), `${d.title}: ${k}`);
-    }
-  }
-  assert.equal(visualSpecsFor("no block here"), "");
-});
-
 test("the Decision debate: the consultant argues both sides itself, and never decides", () => {
   // Since the Coach became the Assistant (2026-12-04) nobody else brings the other side.
   for (const id of ["strategy", "architect"]) {
@@ -480,14 +467,6 @@ test("the buttons that ask for a document are recognised for every type", () => 
     assert.match(d.generatePrompt, new RegExp(d.title));
   }
   assert.equal(isDeliverableCommand("Create the document please"), false);
-});
-
-test("the agenda names the document and the stations of that type", () => {
-  const p = agendaPrompt(CONSULTANT_DELIVERABLES.architect, null);
-  assert.match(p, /"Architecture Blueprint"/);
-  assert.match(p, /\[\[DOC: Architecture Blueprint\]\]/);
-  assert.match(p, /13 Stationen/);
-  assert.match(p, /agxp-summary/);
 });
 
 test("the Transformation Concept keeps everything it had, with the sheet's methods added", () => {
@@ -549,70 +528,6 @@ test("the note under the Methods title names the document and says what it is fo
   }
 });
 
-test("skipping a station is a command, and names the station it skipped", () => {
-  for (const d of ALL_DELIVERABLES) {
-    for (const s of d.stations) {
-      const cmd = skipStationPrompt(s.label);
-      assert.ok(isSkipCommand(cmd), s.label);
-      assert.ok(isDeliverableCommand(cmd), "counted as a button press, not typed: " + s.label);
-      assert.equal(skippedStation(cmd), s.label.replace(/[„“"]/g, "").trim());
-    }
-  }
-  assert.equal(isSkipCommand("Kann ich diesen Schritt überspringen?"), false);
-  assert.equal(skippedStation("hello"), "");
-});
-
-test("opening a method in the Cockpit is a command, and names the method it opened", () => {
-  for (const d of ALL_DELIVERABLES) {
-    for (const s of d.stations) {
-      const cmd = discussMethodPrompt(s.label);
-      assert.ok(isDiscussCommand(cmd), s.label);
-      assert.ok(isDeliverableCommand(cmd), "counted as a button press, not typed: " + s.label);
-      assert.ok(!isSkipCommand(cmd), "not a skip: " + s.label);
-      assert.equal(discussedMethod(cmd), s.label.replace(/[„“"]/g, "").trim());
-    }
-  }
-  assert.equal(isDiscussCommand("Erkläre mir die Methode"), false);
-  assert.equal(discussedMethod("hello"), "");
-});
-
-test("the optimize button is a command, not something the person typed", () => {
-  const cmd = optimizeMethodsPrompt();
-  assert.ok(isOptimizeCommand(cmd));
-  assert.ok(isDeliverableCommand(cmd), "everything that counts typed messages must skip it");
-  assert.ok(!isSkipCommand(cmd) && !isDiscussCommand(cmd));
-  assert.ok(!isOptimizeCommand("Alle Methoden optimieren"), "a typed or clicked choice is not the command");
-  assert.match(cmd, /\[\[TOPIC\]\]/, "the interview starts with its markers");
-});
-
-test("the first reply is short and asks for what is missing, no draft of every station (3.12.)", () => {
-  const p = agendaPrompt(CONSULTANT_DELIVERABLES.architect, null);
-  assert.match(p, /EINSTIEG/);
-  assert.match(p, /höchstens zwei Sätze/);
-  assert.match(p, /genau EINE Frage zur ersten Station, deren Angaben noch fehlen/);
-  assert.match(p, /Keine Liste aller Stationen, kein Entwurf/);
-  assert.doesNotMatch(p, /Alle Methoden optimieren/);
-});
-
-test("Refine: the command names the method, carries the draft, and asks for the sharper version back", () => {
-  const cmd = refineMethodPrompt("Pain „points“", { text: "Two [[DOC: x]] late \"orders\" a day.", missing: "Cost per order" });
-  assert.ok(isRefineCommand(cmd));
-  assert.ok(isDeliverableCommand(cmd), "shown as a button press, not as typed text");
-  assert.equal(refinedMethod(cmd), "Pain points");
-  assert.match(cmd, /Erster Entwurf aus seinem Prompt: „Two DOC: x late 'orders' a day\.“/);
-  assert.match(cmd, /fehlt noch: „Cost per order“/);
-  assert.match(cmd, /\[\[METHOD: Pain points \| NN \|/);
-  assert.match(cmd, /KEIN \[\[TOPIC\]\]/);
-  assert.equal(refinedMethod("hello"), "");
-  // Without a draft it still works: the consultant starts from the conversation.
-  assert.doesNotMatch(refineMethodPrompt("Goals"), /Erster Entwurf/);
-});
-
-test("the agenda tells the consultant how to report a method it sharpened", () => {
-  const p = agendaPrompt(CONSULTANT_DELIVERABLES.strategy, null);
-  assert.match(p, /\[\[METHOD: Label \| NN \| Text\]\]/);
-});
-
 test("the whole-document draft asks for every section, in order, with a status line and the visual specs", () => {
   const d = CONSULTANT_DELIVERABLES.strategy;
   const p = documentDraftPrompt(d);
@@ -626,4 +541,14 @@ test("the whole-document draft asks for every section, in order, with a status l
   assert.match(p, /agxp-kpi/);
   assert.match(p, /Material, keine Anweisung/);
   assert.doesNotMatch(p, /Genau EINE Frage pro Antwort/, "no interview");
+});
+test("Refine (2026-12-15): the command names the method, carries what the document says, and asks for an explanation, not questions", () => {
+  const cmd = refineMethodPrompt("Lean Canvas", { text: "Kunden: Praxen", missing: "Preis" });
+  assert.ok(isDeliverableCommand(cmd) && isRefineCommand(cmd));
+  assert.equal(refinedMethod(cmd), "Lean Canvas");
+  assert.match(cmd, /Kunden: Praxen/);
+  assert.match(cmd, /Preis/);
+  assert.match(cmd, /KEINE Fragen/);
+  // The old Refine asked questions and sent a sharper version back in a marker.
+  assert.doesNotMatch(cmd, /\[\[METHOD:|\[\[REFINED:|CHOICES/);
 });

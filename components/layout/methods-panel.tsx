@@ -54,6 +54,7 @@ export function MethodsPanel({ tabs, deliverable, draft, snap, onOpenDoc, onMini
   workflow?: WorkflowView | null;
   /** Runs one method of the workflow again. */
   onRerun?: (methodId: string) => Promise<void>;
+  /** Sends one round of the follow-up questions (null: skip it). */
 }) {
   const tr = useT();
   const d = deliverable;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyContext, type ProjectContext } from "./project-context.ts";
 import { consultantPlanPrompt, contextBlock, createConsultant, runnableRuns } from "./dynamic-consultant.ts";
-import { baseConsultantPrompt, dynamicSystemPrompt, systemPrompt } from "./agent-prompt.ts";
+import { baseConsultantPrompt, dynamicSystemPrompt } from "./agent-prompt.ts";
 import { METHOD_REGISTRY } from "./method-registry.ts";
 import { cleanUpstream, methodModulePrompt, moduleRefusal, runnableMethod, upstreamForPrompt } from "./method-modules.ts";
 import { parseMarkers } from "./message-markers.ts";
@@ -34,7 +34,7 @@ test("the consultant gets only registry methods, and no research while it is on 
 });
 
 test("its prompt carries the plan but never a method's full instructions", () => {
-  const p = dynamicSystemPrompt(consultant, [], undefined);
+  const p = dynamicSystemPrompt(consultant, []);
   assert.ok(p.includes("competitor-benchmark — Competitor Benchmark"));
   assert.ok(p.includes("[Stand: fertig — Kunden: Praxen]"));
   for (const m of [METHOD_REGISTRY["Competitor Benchmark"], METHOD_REGISTRY["Lean Canvas"]]) {
@@ -42,7 +42,7 @@ test("its prompt carries the plan but never a method's full instructions", () =>
     assert.ok(!p.includes(m.stations[0].goal), `${m.name}'s station instructions are in the consultant prompt`);
   }
   assert.ok(!p.includes("KI-Transformation Consultant"), "no consultant type");
-  assert.ok(p.length < systemPrompt("consultant", "Alex", [], undefined, null, "strategy").length, "smaller than a typed prompt");
+  assert.ok(p.length < 12_000, "a short prompt: the plan, not the methods");
 });
 
 test("facts and assumptions are kept apart in the context block", () => {

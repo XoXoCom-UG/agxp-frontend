@@ -47,6 +47,9 @@ const UNKNOWN: Entitlement = {
   loading: true,
 };
 
+/** What the UI reads as "unlimited" (>= 1000, like the Max plan's number in 0008). */
+const UNLIMITED_PROJECTS = 100_000;
+
 /** Projects this account started since `start` (YYYY-MM-DD). */
 async function countProjectsSince(uid: string, start: string): Promise<number> {
   const { count } = await createClient()
@@ -76,7 +79,7 @@ export async function readEntitlement(): Promise<Entitlement> {
 
   // Every plan counts by the month today; a weekly plan is counted again below.
   const monthStart = periodStart("month");
-  const [{ data: team }, { data: ent }, monthCount] = await Promise.all([
+  const [{ data: team }, { data: ent }, { data: flag }, monthCount] = await Promise.all([
     /*
      * Whether to DRAW the team panels. Asked of the database rather than worked
      * out here, so there is one answer and not two that can drift: am_i_team()
@@ -85,11 +88,17 @@ export async function readEntitlement(): Promise<Entitlement> {
      */
     supabase.rpc("am_i_team"),
     supabase.from("agxp_entitlements").select("plan").eq("user_id", uid).maybeSingle(),
+    // Its own question, so a database without migration 0042 (no such column)
+    // costs only this answer and never the plan above.
+    supabase.from("agxp_entitlements").select("unlimited_projects").eq("user_id", uid).maybeSingle(),
     countProjectsSince(uid, monthStart),
   ]);
 
   const admitted = !INVITE_ONLY || !!ent?.plan;
-  const plan = planFor(ent?.plan as string | undefined);
+  const base = planFor(ent?.plan as string | undefined);
+  // A test account the team marked unlimited (0042): the project count only.
+  const unlimited = (flag as { unlimited_projects?: boolean } | null)?.unlimited_projects === true;
+  const plan = unlimited ? { ...base, projects: UNLIMITED_PROJECTS } : base;
   const start = periodStart(plan.period);
   const used = start === monthStart ? monthCount : await countProjectsSince(uid, start);
   return {
@@ -97,7 +106,7 @@ export async function readEntitlement(): Promise<Entitlement> {
     canSwitch: team === true,
     plan,
     projects: used,
-    projectsLeft: Math.max(0, plan.projects - used),
+    projectsLeft: unlimited ? Infinity : Math.max(0, plan.projects - used),
     loading: false,
   };
 }

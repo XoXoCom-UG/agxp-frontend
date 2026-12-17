@@ -11,6 +11,7 @@ import { byId, type MethodStatus } from "@/lib/workflow-plan";
 import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-view";
 import type { MethodDraft } from "@/lib/method-draft";
 import type { ResearchAgentId } from "@/lib/method-sources";
+import { affectedMethodIds, asQuestionnaire, mayCheckGaps, type Questionnaire } from "@/lib/questionnaire";
 
 /**
  * The durable side of Start (Ana, 2026-12-11): everything here writes with the
@@ -164,7 +165,7 @@ export async function enqueueMethodRun(input: {
   const { data: existing } = await db.from("agxp_project_methods").select("status, position")
     .eq("project_id", input.projectId).eq("method_id", m.id).maybeSingle();
   if (!existing) {
-    const { count } = await db.from("agxp_project_methods").select("id", { count: "exact", head: true }).eq("project_id", input.projectId);
+    const { count } = await db.from("agxp_project_methods").select("method_id", { count: "exact", head: true }).eq("project_id", input.projectId);
     await db.from("agxp_project_methods").upsert({
       project_id: input.projectId, owner_id: input.owner, method_id: m.id, name: m.name, position: count ?? 0,
       priority: "supporting", reason: input.reason, research_agents: agents, depends_on: waitFor,
@@ -187,6 +188,108 @@ export async function enqueueMethodRun(input: {
   return true;
 }
 
+/* ------------------------------- the questionnaire ------------------------- */
+
+/**
+ * The project's questionnaire (migration 0041), or null when there is none —
+ * and also when the column does not exist yet: a deployment that runs before
+ * the migration only lacks the questionnaire, nothing else breaks.
+ */
+export async function readQuestionnaire(db: SupabaseClient, projectId: string): Promise<Questionnaire | null> {
+  const { data, error } = await db.from("agxp_project_workflows").select("questionnaire").eq("project_id", projectId).maybeSingle();
+  if (error) {
+    if (!/questionnaire/i.test(error.message)) console.error("[questionnaire] could not read:", error.message);
+    return null;
+  }
+  // A readable column that holds nothing yet is an empty questionnaire, not none.
+  return data ? asQuestionnaire(data.questionnaire) ?? { rounds: [] } : null;
+}
+
+/** Saves it; false (logged) when that did not work — the caller carries on without it. */
+export async function writeQuestionnaire(db: SupabaseClient, projectId: string, q: Questionnaire): Promise<boolean> {
+  const { error } = await db.from("agxp_project_workflows")
+    .update({ questionnaire: q, updated_at: new Date().toISOString() }).eq("project_id", projectId);
+  if (error) console.error("[questionnaire] could not save:", error.message);
+  return !error;
+}
+
+/** Queues the evaluation of an answered round (lib/job-runner.ts reviewJob); the same round queues it once. */
+/**
+ * The questionnaire's loop (2026-12-15): once the methods are written, look at
+ * what the document still marks open and, if the person can answer it, open the
+ * next round. Keyed by how many rounds exist, so it is queued once per state and
+ * a method written again on its own does not ask anything new.
+ */
+export async function queueGaps(db: SupabaseClient, owner: string, projectId: string, rounds: number): Promise<boolean> {
+  const { error } = await db.from("agxp_jobs").upsert({
+    project_id: projectId, owner_id: owner, key: `gaps:${rounds}`, kind: "plan",
+    payload: { step: "gaps", rounds }, priority: 1,
+  }, { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) console.error("[questionnaire] could not queue the gap check:", error.message);
+  return !error;
+}
+
+/**
+ * The safety net for the gap check, run by the status read: when every method is
+ * written and the questionnaire has not been looked at, make sure the gap job
+ * exists and say whether it is waiting for a runner. A kick that was lost (a
+ * protected preview refuses the app's own request) or a workflow that already
+ * reads "completed" would otherwise leave the person without questions.
+ */
+export async function gapCheckDue(projectId: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const q = await readQuestionnaire(db, projectId);
+  if (!mayCheckGaps(q)) return false;
+  const [{ data: busy }, { data: project }] = await Promise.all([
+    db.from("agxp_jobs").select("id").eq("project_id", projectId).eq("kind", "method").not("status", "in", "(done,failed)").limit(1),
+    db.from("agxp_projects").select("owner_id").eq("id", projectId).maybeSingle(),
+  ]);
+  if (busy?.length || !project) return false;
+  const { count } = await db.from("agxp_project_methods").select("method_id", { count: "exact", head: true }).eq("project_id", projectId);
+  if (!count) return false;
+  const rounds = q!.rounds.length;
+  await queueGaps(db, String(project.owner_id), projectId, rounds);
+  const { data: job } = await db.from("agxp_jobs").select("status, locked_until").eq("project_id", projectId).eq("key", `gaps:${rounds}`).maybeSingle();
+  if (!job) return false;
+  return job.status === "queued" || (job.status === "running" && new Date(String(job.locked_until)).getTime() < Date.now());
+}
+
+/** The gap check is over, whatever it found: the chat stops saying the questions are being prepared. */
+export async function markChecked(db: SupabaseClient, projectId: string): Promise<void> {
+  const q = await readQuestionnaire(db, projectId);
+  if (q && !q.checked && !q.rounds.length) await writeQuestionnaire(db, projectId, { rounds: [], checked: true });
+}
+
+export async function queueReview(db: SupabaseClient, owner: string, projectId: string, round: number): Promise<boolean> {
+  const { error } = await db.from("agxp_jobs").upsert({
+    project_id: projectId, owner_id: owner, key: `review:${round}`, kind: "plan",
+    payload: { step: "review", round }, priority: 1,
+  }, { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) console.error("[questionnaire] could not queue the review:", error.message);
+  return !error;
+}
+
+/**
+ * Once the questionnaire is finished: the methods the answers touch are
+ * written again (they read the answers from the workflow row, so the rerun
+ * needs nothing else). Idempotent by round: the same round queues each once.
+ */
+export async function queueQuestionnaireReruns(db: SupabaseClient, owner: string, projectId: string, q: Questionnaire): Promise<number> {
+  const { data } = await db.from("agxp_project_methods").select("method_id, missing").eq("project_id", projectId);
+  // Everything is filled in at once (Ana, 2026-12-15): the methods the questions
+  // name, and every method that still marks something open — all are written
+  // from the prompt plus the answers, so one questionnaire is enough.
+  const ids = new Set(affectedMethodIds(q, (data ?? []).map(r => String(r.method_id))));
+  for (const r of data ?? []) if (Array.isArray(r.missing) && r.missing.length) ids.add(String(r.method_id));
+  const key = `q${q.rounds.length}`;
+  let queued = 0;
+  for (const methodId of ids) {
+    if (await enqueueMethodRun({ projectId, owner, methodId, key, source: "input", reason: "Rewritten with the answers to the questionnaire." })) queued++;
+  }
+  return queued;
+}
+
 /* ------------------------------ the status read ---------------------------- */
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -204,6 +307,7 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
     db.from("agxp_project_methods").select("method_id, name, priority, reason, supported_decision, status, sections, missing, limitations, error, research_agents, result_version").eq("project_id", projectId).order("position"),
   ]);
   if (wf.error || !wf.data) return null;
+  const questionnaire = await readQuestionnaire(db, projectId);
   const plan = (wf.data.plan ?? null) as { consultingFocus?: unknown } | null;
   const missing = Array.isArray(wf.data.missing_information) ? wf.data.missing_information : [];
   return {
@@ -214,6 +318,7 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
     consultingFocus: asList(plan?.consultingFocus),
     missingInformation: missing.filter((x: unknown): x is { field: string; question: string; affectedMethods: string[] } =>
       !!x && typeof x === "object" && typeof (x as { question?: unknown }).question === "string"),
+    questionnaire,
     methods: (methods.data ?? []).map((r): MethodView => ({
       methodId: r.method_id,
       name: r.name,
@@ -260,6 +365,22 @@ export async function projectDocument(projectId: string): Promise<DocumentPart[]
         .map(s => ({ heading: String(s.heading || s.label || ""), text: String(s.text ?? "") }))
         .filter(s => s.text.trim()),
     }));
+}
+
+/**
+ * The consultant of a project that has no workflow (an older project, or one
+ * whose plan job has not written its rows): the same base, no plan, no methods.
+ * Since 2026-12-15 there is no typed interview prompt any more, so every
+ * consultant is this one.
+ */
+export function plainConsultant(projectId: string, name: string): ConsultantConfig {
+  return createConsultant({
+    basePrompt: baseConsultantPrompt(name),
+    projectContext: emptyContext({ text: "", source: "description" }),
+    consultingFocus: [],
+    availableMethods: [],
+    projectId,
+  });
 }
 
 export async function consultantFor(projectId: string, name: string): Promise<ConsultantConfig | null> {
