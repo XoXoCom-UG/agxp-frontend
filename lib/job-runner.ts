@@ -441,7 +441,9 @@ async function gapsJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
     missing: (Array.isArray(r.missing) ? r.missing : []).filter((x): x is string => typeof x === "string"),
   }));
   const open = openPointsOf(methods);
-  if (!open.length) return { outcome: "done" };
+  // The questionnaire exists to give the consultant context about the person, not
+  // only to close marked gaps: the model always sees the open points, what the
+  // context lacks and the assumptions, and decides what only the person can settle.
 
   const reserve = reserveMicroUsd(estimateInputTokens({ chars: REVIEW_INPUT_CHARS }), REVIEW_MAX_OUTPUT);
   const lease = await admit(job.owner_id, "plan", reserve, meter);

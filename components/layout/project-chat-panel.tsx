@@ -30,7 +30,7 @@ import { ChatQuestionnaire } from "@/components/layout/chat/chat-questionnaire";
 import type { Questionnaire } from "@/lib/questionnaire";
 
 const OPENING: Record<AgentType, string> = {
-  consultant: "Welcome! Let's see how I can help.",
+  consultant: "Welcome! Let's see how I can help. Tell me about your project and I'll start generating your methods right away. Once they're written, I'll ask you a few short questions so we can complete every one of them.",
   // The Assistant is a help beside the consultant, not a second adviser (Ana, 2026-12-04).
   coach: "Hi, I'm your assistant. Select any words in your consultant's answers or the document and ask me what they mean, or ask me anything about your project.",
 };

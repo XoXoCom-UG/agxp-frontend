@@ -49,10 +49,10 @@ export function ChatQuestionnaire({ questionnaire, writing = false, closed = fal
     // One questionnaire, made once the methods are written (Ana, 2026-12-15).
     // Until it exists the person sees that it is coming; afterwards, once the
     // answers are worked in, that everything is filled in.
-    if (writing && questionnaire && questionnaire.rounds.length === 0) {
+    if (writing && (questionnaire?.rounds.length ?? 0) === 0) {
       return (
         <div className="msg-agent cq-note" role="status" aria-live="polite">
-          <div className="txt"><span className="spinner" aria-hidden="true" />{tr("I'm writing your document. Right after that I'll ask the few things it still needs — one questionnaire, then everything gets filled in at once.")}</div>
+          <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.")}</div>
         </div>
       );
     }

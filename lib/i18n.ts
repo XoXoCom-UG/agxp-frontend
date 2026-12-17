@@ -44,7 +44,7 @@ export const DE: Record<string, string> = {
   "Try again later.": "Versuch es später noch einmal.",
   "Working your answers into the document…": "Deine Antworten werden ins Dokument eingearbeitet…",
   "Hello and welcome! Your first draft is written. To make the document as complete and accurate as possible, please go through this one short questionnaire: when you send it, everything gets filled in at once. It takes about a minute, and every question is optional.": "Hallo und willkommen! Dein erster Entwurf ist geschrieben. Damit das Dokument so vollständig und genau wie möglich wird, geh bitte diesen einen kurzen Fragebogen durch: Sobald du ihn abschickst, wird alles auf einmal ausgefüllt. Das dauert etwa eine Minute, und jede Frage ist freiwillig.",
-  "I'm writing your document. Right after that I'll ask the few things it still needs — one questionnaire, then everything gets filled in at once.": "Ich schreibe gerade dein Dokument. Danach frage ich dich die wenigen Dinge, die noch fehlen — ein Fragebogen, danach wird alles auf einmal ausgefüllt.",
+  "Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.": "Deine Methoden werden gerade erstellt. Sobald sie fertig sind, stelle ich dir ein paar kurze Fragen, damit wir jede davon vervollständigen können.",
   "Everything is filled in now. Ask me about any method, or use Refine to have one explained.": "Jetzt ist alles ausgefüllt. Frag mich zu jeder Methode, oder lass sie dir mit Refine genauer erklären.",
   "Question {i} of {n}": "Frage {i} von {n}",
   "Previous question": "Vorherige Frage",
@@ -1078,7 +1078,7 @@ export const DE: Record<string, string> = {
   "Ask Assistant": "Assistent fragen",
   "Ask the Assistant about the selected text": "Den Assistenten zum markierten Text fragen",
   "Hi, I'm your assistant. Select any words in your consultant's answers or the document and ask me what they mean, or ask me anything about your project.": "Hi, ich bin dein Assistent. Markiere Wörter in den Antworten deines Consultants oder im Dokument und frag mich, was sie bedeuten – oder frag mich alles zu deinem Projekt.",
-  "Welcome! Let's see how I can help.": "Willkommen! Schauen wir, wie ich dir helfen kann.",
+  "Welcome! Let's see how I can help. Tell me about your project and I'll start generating your methods right away. Once they're written, I'll ask you a few short questions so we can complete every one of them.": "Willkommen! Schauen wir, wie ich dir helfen kann. Erzähl mir von deinem Projekt, dann beginne ich sofort, deine Methoden zu erstellen. Sobald sie geschrieben sind, stelle ich dir ein paar kurze Fragen, damit wir jede davon vervollständigen können.",
 };
 
 /** "5m ago", "Yesterday" and friends from agoStr() (lib/utils.ts). */
