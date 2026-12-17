@@ -60,6 +60,12 @@ export interface QuestionnaireRound {
 
 export interface Questionnaire {
   rounds: QuestionnaireRound[];
+  /**
+   * The gap check has run (or could not): there will be no questionnaire unless
+   * a round is already in `rounds`. While it is absent and `rounds` is empty the
+   * chat says the questions are being prepared.
+   */
+  checked?: boolean;
 }
 
 /** What the evaluation concluded. */
@@ -125,7 +131,7 @@ export function asQuestionnaire(raw: unknown): Questionnaire | null {
       createdAt: typeof o.createdAt === "string" ? o.createdAt : "",
     });
   }
-  return { rounds };
+  return (raw as { checked?: unknown }).checked === true ? { rounds, checked: true } : { rounds };
 }
 
 /** none: nothing to ask (or not made). open: the person's turn. reviewing: the evaluation runs. finished: no round is waiting. */
@@ -214,7 +220,7 @@ export function openPointsOf(methods: { id: string; name: string; missing?: stri
  * round (skipping is how they leave), and the rounds are not used up.
  */
 export function mayCheckGaps(q: Questionnaire | null | undefined): boolean {
-  if (!q) return false;
+  if (!q || q.checked) return false;
   const last = q.rounds[q.rounds.length - 1];
   if (last && last.status !== "done") return false;
   return q.rounds.length < MAX_ROUNDS;

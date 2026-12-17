@@ -45,6 +45,7 @@ export const DE: Record<string, string> = {
   "Working your answers into the document…": "Deine Antworten werden ins Dokument eingearbeitet…",
   "Hello and welcome! Your first draft is written. To make the document as complete and accurate as possible, please go through this one short questionnaire: when you send it, everything gets filled in at once. It takes about a minute, and every question is optional.": "Hallo und willkommen! Dein erster Entwurf ist geschrieben. Damit das Dokument so vollständig und genau wie möglich wird, geh bitte diesen einen kurzen Fragebogen durch: Sobald du ihn abschickst, wird alles auf einmal ausgefüllt. Das dauert etwa eine Minute, und jede Frage ist freiwillig.",
   "Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.": "Deine Methoden werden gerade erstellt. Sobald sie fertig sind, stelle ich dir ein paar kurze Fragen, damit wir jede davon vervollständigen können.",
+  "Your methods are ready. I'm putting together a few short questions so we can complete every one of them.": "Deine Methoden sind fertig. Ich stelle gerade ein paar kurze Fragen zusammen, damit wir jede davon vervollständigen können.",
   "Everything is filled in now. Ask me about any method, or use Refine to have one explained.": "Jetzt ist alles ausgefüllt. Frag mich zu jeder Methode, oder lass sie dir mit Refine genauer erklären.",
   "Question {i} of {n}": "Frage {i} von {n}",
   "Previous question": "Vorherige Frage",

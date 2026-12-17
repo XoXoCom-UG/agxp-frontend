@@ -224,3 +224,10 @@ test("the questionnaire is added only when the evaluation found questions", () =
   const done: Questionnaire = { rounds: [{ ...newRound(1, [q("r1q1")], NOW), status: "done" }] };
   assert.equal(addGapRound(done, { enough: false, note: "", questions: [q("r2q1")] }, NOW), done, "never a second one");
 });
+
+test("a checked questionnaire stays checked and is never checked again", () => {
+  assert.deepEqual(asQuestionnaire({ rounds: [], checked: true }), { rounds: [], checked: true });
+  assert.deepEqual(asQuestionnaire({ rounds: [] }), { rounds: [] });
+  assert.equal(mayCheckGaps({ rounds: [], checked: true }), false);
+  assert.equal(mayCheckGaps({ rounds: [] }), true);
+});

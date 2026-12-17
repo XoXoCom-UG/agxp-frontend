@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { callerId } from "@/lib/caller-id";
 import { bearerOf } from "@/lib/server-db";
 import { isProjectId } from "@/lib/conversation-server";
-import { hasStaleJobs, readWorkflow } from "@/lib/workflow-server";
+import { gapCheckDue, hasStaleJobs, readWorkflow } from "@/lib/workflow-server";
 import { startRunner } from "@/lib/job-runner";
 
 /** A protected preview runs the queue inside this request (startRunner). */
@@ -26,8 +26,14 @@ export async function GET(req: NextRequest) {
 
   const view = await readWorkflow(bearerOf(req), projectId);
   if (!view) return NextResponse.json({ workflow: null }, { headers: { "Cache-Control": "no-store" } });
-  if (view.status === "planning" || view.status === "running") {
-    after(async () => { if (await hasStaleJobs(projectId)) await startRunner(req.nextUrl.origin); });
+  const running = view.status === "planning" || view.status === "running";
+  // Every method written but the questionnaire never looked at: queue the check too, and run
+  // it here when the app's own kick cannot reach the runner (a protected preview), so the questions come.
+  const gapsPending = !!view.questionnaire && !view.questionnaire.rounds.length && !view.questionnaire.checked;
+  if (running || gapsPending) {
+    after(async () => {
+      if ((running && await hasStaleJobs(projectId)) || (gapsPending && await gapCheckDue(projectId))) await startRunner(req.nextUrl.origin);
+    });
   }
   return NextResponse.json({ workflow: view }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -20,7 +20,7 @@ import {
 import {
   byId, executionFor, jobRows, judgeResult, methodRows, moduleNotes, type MethodStatus,
 } from "@/lib/workflow-plan";
-import { kickRunner, queueGaps, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
+import { kickRunner, markChecked, queueGaps, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
 import type { StartInput } from "@/lib/workflow-server";
 
 /**
@@ -197,7 +197,9 @@ async function afterJob(db: SupabaseClient, job: Job, result: Outcome, status: s
     // An evaluation that could not run must not leave the round waiting for ever.
     if (final) await abandonReview(db, job);
   } else if (job.kind === "plan" && job.payload.step === "gaps") {
-    // A gap check that could not run changes nothing: the document stays as it is.
+    // A gap check that could not run for good (budget, model): the document stays
+    // as it is, and the chat stops saying the questions are coming.
+    if (final) await markChecked(db, job.project_id);
   } else if (job.kind === "plan" && final) {
     await db.from("agxp_project_workflows").update({ status: "failed", error: result.error ?? "The plan could not be made.", updated_at: now })
       .eq("project_id", job.project_id);
@@ -433,7 +435,7 @@ async function gapsJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
   ]);
   if (!wf || !q || !mayCheckGaps(q) || q.rounds.length !== Number(job.payload.rounds)) return { outcome: "done" };
   const context = (wf.context ?? null) as ProjectContext | null;
-  if (!context) return { outcome: "done" };
+  if (!context) { await markChecked(db, job.project_id); return { outcome: "done" }; }
   const { data: rows } = await db.from("agxp_project_methods").select("method_id, name, missing")
     .eq("project_id", job.project_id).order("position");
   const methods = (rows ?? []).map(r => ({
@@ -456,8 +458,14 @@ async function gapsJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
   } finally {
     await settle(lease, meter.spent);
   }
+  // The model could not be asked or answered unreadably: try again (the job retries), never silently no questionnaire.
+  if (!verdict) throw new Error("The questionnaire could not be made.");
   const next = addGapRound(q, verdict, new Date().toISOString());
-  if (next !== q && !(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
+  if (next !== q) {
+    if (!(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
+  } else {
+    await markChecked(db, job.project_id);
+  }
   return { outcome: "done" };
 }
 

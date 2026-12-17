@@ -49,10 +49,13 @@ export function ChatQuestionnaire({ questionnaire, writing = false, closed = fal
     // One questionnaire, made once the methods are written (Ana, 2026-12-15).
     // Until it exists the person sees that it is coming; afterwards, once the
     // answers are worked in, that everything is filled in.
-    if (writing && (questionnaire?.rounds.length ?? 0) === 0) {
+    const empty = (questionnaire?.rounds.length ?? 0) === 0;
+    if (empty && (writing || (questionnaire && !questionnaire.checked))) {
       return (
         <div className="msg-agent cq-note" role="status" aria-live="polite">
-          <div className="txt"><span className="spinner" aria-hidden="true" />{tr("Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.")}</div>
+          <div className="txt"><span className="spinner" aria-hidden="true" />{writing
+            ? tr("Your methods are being generated now. As soon as they're ready, I'll ask you a few short questions so we can complete every one of them.")
+            : tr("Your methods are ready. I'm putting together a few short questions so we can complete every one of them.")}</div>
         </div>
       );
     }

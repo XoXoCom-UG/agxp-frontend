@@ -11,7 +11,7 @@ import { byId, type MethodStatus } from "@/lib/workflow-plan";
 import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-view";
 import type { MethodDraft } from "@/lib/method-draft";
 import type { ResearchAgentId } from "@/lib/method-sources";
-import { affectedMethodIds, asQuestionnaire, type Questionnaire } from "@/lib/questionnaire";
+import { affectedMethodIds, asQuestionnaire, mayCheckGaps, type Questionnaire } from "@/lib/questionnaire";
 
 /**
  * The durable side of Start (Ana, 2026-12-11): everything here writes with the
@@ -165,7 +165,7 @@ export async function enqueueMethodRun(input: {
   const { data: existing } = await db.from("agxp_project_methods").select("status, position")
     .eq("project_id", input.projectId).eq("method_id", m.id).maybeSingle();
   if (!existing) {
-    const { count } = await db.from("agxp_project_methods").select("id", { count: "exact", head: true }).eq("project_id", input.projectId);
+    const { count } = await db.from("agxp_project_methods").select("method_id", { count: "exact", head: true }).eq("project_id", input.projectId);
     await db.from("agxp_project_methods").upsert({
       project_id: input.projectId, owner_id: input.owner, method_id: m.id, name: m.name, position: count ?? 0,
       priority: "supporting", reason: input.reason, research_agents: agents, depends_on: waitFor,
@@ -201,7 +201,8 @@ export async function readQuestionnaire(db: SupabaseClient, projectId: string): 
     if (!/questionnaire/i.test(error.message)) console.error("[questionnaire] could not read:", error.message);
     return null;
   }
-  return asQuestionnaire(data?.questionnaire);
+  // A readable column that holds nothing yet is an empty questionnaire, not none.
+  return data ? asQuestionnaire(data.questionnaire) ?? { rounds: [] } : null;
 }
 
 /** Saves it; false (logged) when that did not work — the caller carries on without it. */
@@ -226,6 +227,38 @@ export async function queueGaps(db: SupabaseClient, owner: string, projectId: st
   }, { onConflict: "project_id,key", ignoreDuplicates: true });
   if (error) console.error("[questionnaire] could not queue the gap check:", error.message);
   return !error;
+}
+
+/**
+ * The safety net for the gap check, run by the status read: when every method is
+ * written and the questionnaire has not been looked at, make sure the gap job
+ * exists and say whether it is waiting for a runner. A kick that was lost (a
+ * protected preview refuses the app's own request) or a workflow that already
+ * reads "completed" would otherwise leave the person without questions.
+ */
+export async function gapCheckDue(projectId: string): Promise<boolean> {
+  const db = serviceClient();
+  if (!db) return false;
+  const q = await readQuestionnaire(db, projectId);
+  if (!mayCheckGaps(q)) return false;
+  const [{ data: busy }, { data: project }] = await Promise.all([
+    db.from("agxp_jobs").select("id").eq("project_id", projectId).eq("kind", "method").not("status", "in", "(done,failed)").limit(1),
+    db.from("agxp_projects").select("owner_id").eq("id", projectId).maybeSingle(),
+  ]);
+  if (busy?.length || !project) return false;
+  const { count } = await db.from("agxp_project_methods").select("method_id", { count: "exact", head: true }).eq("project_id", projectId);
+  if (!count) return false;
+  const rounds = q!.rounds.length;
+  await queueGaps(db, String(project.owner_id), projectId, rounds);
+  const { data: job } = await db.from("agxp_jobs").select("status, locked_until").eq("project_id", projectId).eq("key", `gaps:${rounds}`).maybeSingle();
+  if (!job) return false;
+  return job.status === "queued" || (job.status === "running" && new Date(String(job.locked_until)).getTime() < Date.now());
+}
+
+/** The gap check is over, whatever it found: the chat stops saying the questions are being prepared. */
+export async function markChecked(db: SupabaseClient, projectId: string): Promise<void> {
+  const q = await readQuestionnaire(db, projectId);
+  if (q && !q.checked && !q.rounds.length) await writeQuestionnaire(db, projectId, { rounds: [], checked: true });
 }
 
 export async function queueReview(db: SupabaseClient, owner: string, projectId: string, round: number): Promise<boolean> {
