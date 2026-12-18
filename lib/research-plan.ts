@@ -7,7 +7,7 @@
  * each with a stable id). This file:
  *
  *   1. collects the questions of the selected methods that do research
- *      (RESEARCH_METHODS — the pilot first, more methods as they get questions);
+ *      (RESEARCH_METHODS — every method that needs a research domain);
  *   2. fills their {placeholders} from the project context — a value the person
  *      did not state is named as an assumption, a value nobody knows stays
  *      unknown and is said to be unknown, never invented;
@@ -31,26 +31,34 @@
  * lib/research-plan.test.ts.
  */
 
-import { RESEARCH_AGENT_IDS, type ResearchAgentId } from "./method-sources.ts";
+import { METHOD_RESEARCH, RESEARCH_AGENT_IDS, type ResearchAgentId } from "./method-sources.ts";
 import type { Freshness, InputId, ResearchQuestion, AnswerType, SourceType } from "./method-metadata.ts";
 import type { ConsultingMethod } from "./method-registry.ts";
 import type { ProjectContext } from "./project-context.ts";
 
 /**
- * The methods whose questions start web research. The pilot (2026-12-17):
- * two research methods and two that reuse their findings (SWOT adds one
- * question of its own, the Lean Canvas none). Every other method
- * is written as before — without research, saved as preliminary — until it is
- * added here (its questions are already in lib/method-metadata.ts).
+ * The methods whose questions start web research: every method that NEEDS a
+ * research domain (METHOD_RESEARCH `needs`) — the ten category-A methods and
+ * the category-B methods that are written from their findings through reused
+ * questions (SWOT, Lean Canvas, Idea Check, Personas, Jobs-to-be-Done,
+ * Use-Case Prioritization). The pilot (2026-12-17) had four; Ana, 2026-12-18:
+ * "add everything that needs research". A method that only `uses` a domain
+ * reads what the others found and starts no search of its own.
  */
-export const RESEARCH_METHODS: string[] = ["Competitor Benchmark", "Market / Opportunity Gaps", "SWOT", "Lean Canvas"];
+export const RESEARCH_METHODS: string[] = Object.entries(METHOD_RESEARCH)
+  .filter(([, r]) => r.needs.length > 0)
+  .map(([name]) => name);
 
 /**
- * Web searches per project, all domains together (the meeting of 2026-12-11:
- * 10-20 for the pilot). One search costs a cent plus the tokens its results add
+ * Web searches per project, all domains together. The meeting of 2026-12-11
+ * said 10-20 for the pilot, and the pilot's two domains alone took 15 of 16;
+ * with every research method on (2026-12-18) a typical startup project plans
+ * four domains and wants 21, so 16 left tools and regulation two searches each
+ * for up to six questions. 24 covers that (all sixteen research methods at
+ * once want 25). One search costs a cent plus the tokens its results add
  * (lib/cost.ts). RESEARCH_SEARCH_BUDGET overrides it, within 0..40.
  */
-export const DEFAULT_SEARCH_BUDGET = 16;
+export const DEFAULT_SEARCH_BUDGET = 24;
 export const MAX_SEARCH_BUDGET = 40;
 
 export function searchBudget(env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {}): number {

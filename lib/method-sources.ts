@@ -4,11 +4,11 @@
  * prices, regulation), or that it is written from the person's text, their own
  * data, or only later. The registry's categories A-E come from here.
  *
- * Web research runs for the pilot methods only (2026-12-17, RESEARCH_METHODS in
- * lib/research-plan.ts; their questions are in lib/method-metadata.ts). Any other
- * method that would need research is written without it and saved as
- * "preliminary" ("Written without research"), never with facts about third
- * parties from the model's memory. lib/method-sources.test.ts holds this file
+ * Web research runs for every method that `needs` a domain here (since
+ * 2026-12-18, RESEARCH_METHODS in lib/research-plan.ts; their questions are in
+ * lib/method-metadata.ts). A method whose research failed or found nothing is
+ * saved as "preliminary", never with facts about third parties from the
+ * model's memory. lib/method-sources.test.ts holds this file
  * against the catalog.
  */
 

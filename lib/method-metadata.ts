@@ -349,19 +349,29 @@ export const METHOD_META: Record<string, MethodMeta> = {
       ],
     }),
   "Idea Check": t("Your idea in one sentence: who it is for, which problem it solves, why now and how far it is.",
-    "idea sell startup", "validate", "idea", "idea", "audience problem"),
+    "idea sell startup", "validate", "idea", "idea", "audience problem", {
+      // Who already does it, how people solve it today, and whether anyone asks for it.
+      reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect", "market-opportunity-gaps.demand"],
+    }),
   "Lean Canvas": t("One-page business model: problem, customer, value, solution, channels, revenue, costs, key metric, advantage.",
     "startup idea sell", "validate market", "idea", "idea audience", "market budget", {
       // The alternatives and their prices (revenue model, unfair advantage) and the market's size: nothing of its own to search.
       reuses: ["competitor-benchmark.direct", "competitor-benchmark.offer", "market-opportunity-gaps.size"],
     }),
   "Personas": t("Short profiles of the main user types: context, goal, frustration, reason to return.",
-    "sell idea software", "market requirements", "idea planning", "audience", "market"),
+    "sell idea software", "market requirements", "idea planning", "audience", "market", {
+      // The frustrations come from what customers are found to miss, not from the model's idea of them.
+      reuses: ["market-opportunity-gaps.underserved", "market-opportunity-gaps.demand"],
+    }),
   "Jobs-to-be-Done": t("Describes the job the user hires the product for: when, want, so that.",
     "sell idea software", "market validate", "idea planning", "audience problem", "known-competitors",
-    { dependsOn: ["Personas"] }),
+    // What the user "hires" today: the direct offers and the workarounds.
+    { dependsOn: ["Personas"], reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect"] }),
   "Use-Case Prioritization": t("Rates AI use cases by value, effort and data readiness into Quick Win, Strategic Bet, Later, Drop.",
-    "ai enterprise", "decide plan", "planning", "idea data", "market"),
+    "ai enterprise", "decide plan", "planning", "idea data", "market", {
+      // The value side: evidence of demand and where the market is moving.
+      reuses: ["market-opportunity-gaps.demand", "market-opportunity-gaps.trends"],
+    }),
   "AI Use-Case Canvas": t("A one-page card per AI use case: problem, users, data, model idea, value, risk, owner.",
     "ai enterprise", "plan decide", "planning", "ai-task data", "audience"),
   "Risk Register": t("Risks with impact, likelihood and mitigation, focused on the consultant's domain.",

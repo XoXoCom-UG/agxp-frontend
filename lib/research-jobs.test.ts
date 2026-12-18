@@ -88,12 +88,13 @@ test("answered tasks are marked; a stored row reads back what a method needs, ev
   assert.deepEqual(existingResearch([{ questions: "garbage" }, { questions: [{ id: 1 }] }]), []);
 });
 
-test("E: a pilot method lacks a domain only when none of its questions there has a finding", () => {
+test("E: a research method lacks a domain only when none of its questions there has a finding", () => {
   const cb = m("Competitor Benchmark");
   assert.deepEqual(missingResearchFor(cb, []), ["competitors"]);
   assert.deepEqual(missingResearchFor(cb, [{ agent: "competitors", questionIds: ["competitor-benchmark.direct"] }]), []);
   assert.deepEqual(missingResearchFor(cb, [{ agent: "competitors", questionIds: ["market-opportunity-gaps.size"] }]), ["competitors"]);
-  // Outside the pilot nothing is researched: it lacks everything it would need.
+  // A finding for another question does not count; one for its own does.
   const tco = m("Cost Model (TCO)");
-  assert.deepEqual(missingResearchFor(tco, [{ agent: "tools", questionIds: ["x"] }]), tco.researchDependencies);
+  assert.deepEqual(missingResearchFor(tco, [{ agent: "tools", questionIds: ["x"] }]), ["tools"]);
+  assert.deepEqual(missingResearchFor(tco, [{ agent: "tools", questionIds: ["cost-model-tco.q1"] }]), []);
 });

@@ -10,8 +10,8 @@
  *
  * Web research (2026-12-17) is not a node of this graph: the job runner adds
  * the research jobs (ensureResearch, lib/workflow-server.ts) for the methods
- * in RESEARCH_METHODS and makes those methods wait for them. A method outside
- * the pilot, or whose research found nothing, is written without it, its
+ * in RESEARCH_METHODS and makes those methods wait for them. A method whose
+ * research failed or found nothing is written without it, its
  * result "preliminary" ("Written without research"). Each method row says
  * which research it would need (research_agents).
  *

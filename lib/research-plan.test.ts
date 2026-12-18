@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyContext, type ProjectContext } from "./project-context.ts";
 import { methodEntry, type ConsultingMethod } from "./method-registry.ts";
+import { METHOD_RESEARCH } from "./method-sources.ts";
 import {
   DEFAULT_SEARCH_BUDGET, MAX_DOMAIN_SEARCHES, RESEARCH_METHODS, fillQuestion, fingerprintOf, planResearch,
   researchEnabledFor, searchBudget, tasksForMethod,
@@ -27,10 +28,12 @@ const m = (name: string) => methodEntry(name) as ConsultingMethod;
 const pick = (...names: string[]) => names.map(n => ({ method: m(n), priority: "essential" as const }));
 const NOW = new Date("2026-12-17T12:00:00Z");
 
-test("the pilot methods exist and start research; a method outside the pilot does not", () => {
-  for (const n of RESEARCH_METHODS) assert.ok(researchEnabledFor(m(n)), n);
-  assert.equal(researchEnabledFor(m("Cost Model (TCO)")), false, "has questions, but is not in the pilot yet");
+test("every method that needs research starts it; a method that needs none does not", () => {
+  for (const n of RESEARCH_METHODS) assert.ok(researchEnabledFor(m(n)), `${n}: needs research but has no question`);
+  for (const [n, r] of Object.entries(METHOD_RESEARCH)) assert.equal(RESEARCH_METHODS.includes(n), r.needs.length > 0, n);
+  for (const n of ["Build / Buy / Partner Matrix", "Cost Model (TCO)", "Compliance Check", "Idea Check", "Personas"]) assert.ok(RESEARCH_METHODS.includes(n), n);
   assert.equal(researchEnabledFor(m("SMART Goals")), false);
+  assert.equal(researchEnabledFor(m("Risk Register")), false, "only uses research others found");
 });
 
 test("B: methods that need no research make no research plan, so no search is made", () => {

@@ -126,9 +126,9 @@ export function tasksOfMethod(m: ConsultingMethod, rows: { questions: unknown }[
 }
 
 /**
- * The research a method lacks when it is written. A method outside the
- * research pilot lacks every domain it would need (as before research came
- * back). A pilot method lacks a domain when none of its questions there has
+ * The research a method lacks when it is written. A method that starts no
+ * research lacks every domain it would need (none, as RESEARCH_METHODS holds
+ * every method that needs one). A research method lacks a domain when none of its questions there has
  * a finding — research that failed, ran out of budget, or found nothing.
  */
 export function missingResearchFor(

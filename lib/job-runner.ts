@@ -549,7 +549,7 @@ async function methodJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
   // the research of its own questions — never the whole research of the project.
   const { data: upstreamRows } = await db.from("agxp_project_methods").select("method_id, sections").eq("project_id", job.project_id)
     .in("method_id", m.methodDependencies.map(n => byId(n)?.id ?? n)).in("status", ["completed", "preliminary"]);
-  // Pilot methods read their research (null without migration 0043).
+  // Research methods read their research (null without migration 0043).
   const research = researchEnabledFor(m) ? await readMethodResearch(db, job.project_id, m) : null;
   const missingResearch = research ? missingResearchFor(m, research.findings) : m.researchDependencies;
   const researchText = research ? researchForMethod(research.tasks, research.findings, research.notFound) : "";
