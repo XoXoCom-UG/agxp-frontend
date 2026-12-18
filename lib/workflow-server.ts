@@ -12,6 +12,9 @@ import type { MethodView, WorkflowView, WorkflowStatus } from "@/lib/workflow-vi
 import type { MethodDraft } from "@/lib/method-draft";
 import type { ResearchAgentId } from "@/lib/method-sources";
 import { affectedMethodIds, asQuestionnaire, mayCheckGaps, type Questionnaire } from "@/lib/questionnaire";
+import { planResearch, researchEnabledFor, searchBudget } from "@/lib/research-plan";
+import { asTasks, existingResearch, mergeTasks, methodQuestionIds, researchJobs } from "@/lib/research-jobs";
+import type { MethodSource } from "@/lib/workflow-view";
 
 /**
  * The durable side of Start (Ana, 2026-12-11): everything here writes with the
@@ -133,16 +136,130 @@ export async function hasStaleJobs(projectId: string): Promise<boolean> {
   return !!data?.length;
 }
 
+/* --------------------------------- research -------------------------------- */
+
+/**
+ * Plans the web research the given methods need and queues it: one job per
+ * research domain, only for questions this project has not answered yet (or
+ * whose answer went stale, or changed with the context). Returns, per method
+ * id, the research jobs it must wait for — empty for a method whose research
+ * is already there, or that does no research.
+ *
+ * Idempotent: the same questions give the same job keys, so planning twice
+ * queues nothing twice. Without migration 0043 (or 0040) it queues nothing and
+ * every method is written without research, as before.
+ */
+export async function ensureResearch(db: SupabaseClient, input: {
+  owner: string;
+  projectId: string;
+  context: ProjectContext;
+  methods: { methodId: string; priority: "essential" | "supporting" }[];
+}): Promise<Map<string, string[]>> {
+  const none = new Map<string, string[]>();
+  const methods = input.methods
+    .map(x => ({ method: byId(x.methodId), priority: x.priority }))
+    .filter((x): x is { method: NonNullable<ReturnType<typeof byId>>; priority: "essential" | "supporting" } => !!x.method && researchEnabledFor(x.method));
+  if (!methods.length) return none;
+
+  const [rowsRes, jobsRes, wfRes] = await Promise.all([
+    db.from("agxp_project_research").select("agent, questions, run_version").eq("project_id", input.projectId),
+    db.from("agxp_jobs").select("key, status, payload").eq("project_id", input.projectId).eq("kind", "research"),
+    db.from("agxp_project_workflows").select("searches_reserved").eq("project_id", input.projectId).maybeSingle(),
+  ]);
+  if (rowsRes.error || jobsRes.error || wfRes.error) {
+    // Most often migration 0043 not applied yet: the methods are written without research.
+    console.error("[research] cannot plan research:", (rowsRes.error ?? jobsRes.error ?? wfRes.error)?.message);
+    return none;
+  }
+  const rows = rowsRes.data ?? [];
+  const budget = searchBudget();
+  const plan = planResearch({
+    context: input.context,
+    methods,
+    existing: existingResearch(rows),
+    searchesLeft: budget - Number(wfRes.data?.searches_reserved ?? 0),
+    budget,
+  });
+  if (!plan.domains.length) return none;
+
+  const versions = Object.fromEntries(rows.map(r => [r.agent, Number(r.run_version ?? 0)]));
+  const existingJobs = new Map((jobsRes.data ?? []).map(j => [String(j.key), {
+    status: String(j.status), fingerprint: String((j.payload as { fingerprint?: unknown } | null)?.fingerprint ?? ""),
+  }]));
+  const { jobs, waits } = researchJobs(plan.domains, existingJobs, versions);
+
+  // The domain rows first (what is asked, under which version), then the jobs that read them.
+  for (const d of plan.domains) {
+    const job = jobs.find(j => j.payload.agent === d.agent)!;
+    // The same questions are already queued or running: that job and its row stay as they are.
+    if (existingJobs.has(job.key)) continue;
+    const previous = rows.find(r => r.agent === d.agent);
+    const { error } = await db.from("agxp_project_research").upsert({
+      project_id: input.projectId,
+      owner_id: input.owner,
+      agent: d.agent,
+      status: "queued",
+      questions: mergeTasks(asTasks(previous?.questions), d.tasks),
+      fingerprint: d.fingerprint,
+      run_version: job.payload.version,
+      methods: d.methods,
+      error: null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "project_id,agent" });
+    if (error) {
+      console.error("[research] cannot write the domain:", error.message);
+      return none;
+    }
+  }
+  const { error } = await db.from("agxp_jobs").upsert(
+    jobs.map(j => ({ ...j, project_id: input.projectId, owner_id: input.owner })),
+    { onConflict: "project_id,key", ignoreDuplicates: true });
+  if (error) {
+    console.error("[research] cannot queue research:", error.message);
+    return none;
+  }
+  return waits;
+}
+
+/**
+ * A finding the person marked as not relevant: it is no longer given to any
+ * method (readMethodResearch skips dismissed ones), and every method of the
+ * project that reads one of its questions is written again, waiting for
+ * nothing. Returns how many were queued; 0 when it was already dismissed.
+ */
+export async function dismissFinding(input: { projectId: string; owner: string; findingId: string }): Promise<number> {
+  const db = serviceClient();
+  if (!db) return 0;
+  const { data: f } = await db.from("agxp_research_findings")
+    .update({ dismissed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", input.findingId).eq("project_id", input.projectId).eq("owner_id", input.owner).is("dismissed_at", null)
+    .select("question_ids").maybeSingle();
+  if (!f) return 0;
+  const asked = new Set((f.question_ids ?? []) as string[]);
+  const { data: rows } = await db.from("agxp_project_methods").select("method_id").eq("project_id", input.projectId);
+  let queued = 0;
+  for (const r of rows ?? []) {
+    const m = byId(String(r.method_id));
+    if (!m || !methodQuestionIds(m).some(id => asked.has(id))) continue;
+    if (await enqueueMethodRun({
+      projectId: input.projectId, owner: input.owner, methodId: m.id, key: `x${input.findingId.slice(0, 8)}`,
+      source: "input", reason: "Written again without a finding marked as not relevant.", waitFor: [],
+    })) queued++;
+  }
+  return queued;
+}
+
 /* ------------------------------ a method rerun ----------------------------- */
 
 const IN_FLIGHT_METHOD: MethodStatus[] = ["generating"];
 
 /**
  * Runs one method module again, or for the first time when the plan did not
- * pick it (the consultant's [[RUN:]], the panel's Try again). Idempotent by
- * `key`: the same message or click queues it once. It waits for nothing:
- * there is no web research yet (on hold, 2026-12-11), so a method that would
- * need it is written without it, as "preliminary".
+ * pick it (the consultant's [[RUN:]], the panel's Try again, a finding marked
+ * irrelevant). Idempotent by `key`: the same message or click queues it once.
+ * A method that does research waits for the research it does not have yet
+ * (ensureResearch) — Try again on a method whose research failed asks again —
+ * unless `waitFor` already says what to wait for.
  */
 export async function enqueueMethodRun(input: {
   projectId: string;
@@ -151,16 +268,23 @@ export async function enqueueMethodRun(input: {
   key: string;
   source: "input" | "conversation";
   reason: string;
+  waitFor?: string[];
 }): Promise<boolean> {
   const db = serviceClient();
   const m = byId(input.methodId);
   if (!db || !m || !m.enabled) return false;
-  const { data: wf } = await db.from("agxp_project_workflows").select("project_id, owner_id")
+  const { data: wf } = await db.from("agxp_project_workflows").select("project_id, owner_id, context, input")
     .eq("project_id", input.projectId).maybeSingle();
   if (!wf || wf.owner_id !== input.owner) return false;
 
   const agents = m.researchDependencies;
-  const waitFor: string[] = [];
+  const waitFor: string[] = input.waitFor ?? (researchEnabledFor(m)
+    ? (await ensureResearch(db, {
+      owner: input.owner, projectId: input.projectId,
+      context: (wf.context as ProjectContext | null) ?? emptyContext(wf.input as StartInput),
+      methods: [{ methodId: m.id, priority: "supporting" }],
+    })).get(m.id) ?? []
+    : []);
 
   const { data: existing } = await db.from("agxp_project_methods").select("status, position")
     .eq("project_id", input.projectId).eq("method_id", m.id).maybeSingle();
@@ -181,7 +305,9 @@ export async function enqueueMethodRun(input: {
     return false;
   }
   if (existing && !IN_FLIGHT_METHOD.includes(existing.status as MethodStatus)) {
-    await db.from("agxp_project_methods").update({ status: waitFor.length ? "waiting_for_dependencies" : "queued", error: null, updated_at: new Date().toISOString() })
+    await db.from("agxp_project_methods").update({
+      status: waitFor.length ? "waiting_for_dependencies" : "queued", depends_on: waitFor, error: null, updated_at: new Date().toISOString(),
+    })
       .eq("project_id", input.projectId).eq("method_id", m.id);
   }
   await db.rpc("agxp_refresh_workflow", { p_project: input.projectId });
@@ -275,17 +401,32 @@ export async function queueReview(db: SupabaseClient, owner: string, projectId: 
  * written again (they read the answers from the workflow row, so the rerun
  * needs nothing else). Idempotent by round: the same round queues each once.
  */
-export async function queueQuestionnaireReruns(db: SupabaseClient, owner: string, projectId: string, q: Questionnaire): Promise<number> {
-  const { data } = await db.from("agxp_project_methods").select("method_id, missing").eq("project_id", projectId);
+export async function queueQuestionnaireReruns(
+  db: SupabaseClient, owner: string, projectId: string, q: Questionnaire, context?: ProjectContext | null,
+): Promise<number> {
+  const { data } = await db.from("agxp_project_methods").select("method_id, missing, priority").eq("project_id", projectId);
   // Everything is filled in at once (Ana, 2026-12-15): the methods the questions
   // name, and every method that still marks something open — all are written
   // from the prompt plus the answers, so one questionnaire is enough.
   const ids = new Set(affectedMethodIds(q, (data ?? []).map(r => String(r.method_id))));
   for (const r of data ?? []) if (Array.isArray(r.missing) && r.missing.length) ids.add(String(r.method_id));
+  // The answers may have changed what the research asks (a target market named
+  // now): only the questions that changed are researched again, and only the
+  // methods that read them wait — and are written again (scenario G).
+  const waits = context
+    ? await ensureResearch(db, {
+      owner, projectId, context,
+      methods: (data ?? []).map(r => ({ methodId: String(r.method_id), priority: r.priority === "essential" ? "essential" as const : "supporting" as const })),
+    })
+    : new Map<string, string[]>();
+  for (const methodId of waits.keys()) ids.add(methodId);
   const key = `q${q.rounds.length}`;
   let queued = 0;
   for (const methodId of ids) {
-    if (await enqueueMethodRun({ projectId, owner, methodId, key, source: "input", reason: "Rewritten with the answers to the questionnaire." })) queued++;
+    if (await enqueueMethodRun({
+      projectId, owner, methodId, key, source: "input", reason: "Rewritten with the answers to the questionnaire.",
+      waitFor: waits.get(methodId) ?? [],
+    })) queued++;
   }
   return queued;
 }
@@ -308,6 +449,7 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
   ]);
   if (wf.error || !wf.data) return null;
   const questionnaire = await readQuestionnaire(db, projectId);
+  const research = await readResearchView(db, projectId);
   const plan = (wf.data.plan ?? null) as { consultingFocus?: unknown } | null;
   const missing = Array.isArray(wf.data.missing_information) ? wf.data.missing_information : [];
   return {
@@ -333,7 +475,53 @@ export async function readWorkflowWith(db: SupabaseClient, projectId: string): P
       researchAgents: asList(r.research_agents) as ResearchAgentId[],
       sectionTitles: byId(r.method_id)?.sections.map(s => s.title) ?? [],
       resultVersion: r.result_version ?? 0,
+      sources: research.sourcesFor(String(r.method_id)),
+      researching: research.researching.has(String(r.method_id)),
     })),
+  };
+}
+
+/**
+ * The research the person may see, under their own token: per method the
+ * findings its questions brought back, with their pages, and which methods are
+ * waiting for research that is running now. Without migration 0043 there is
+ * nothing to show and nothing breaks.
+ */
+async function readResearchView(db: SupabaseClient, projectId: string): Promise<{
+  sourcesFor: (methodId: string) => MethodSource[];
+  researching: Set<string>;
+}> {
+  const empty = { sourcesFor: () => [], researching: new Set<string>() };
+  const [findings, sources, domains] = await Promise.all([
+    db.from("agxp_research_findings").select("id, agent, question_ids, entity, claim, status, source_ids, dismissed_at, retrieved_at")
+      .eq("project_id", projectId).order("created_at"),
+    db.from("agxp_research_sources").select("id, url, title, publisher, source_type").eq("project_id", projectId),
+    db.from("agxp_project_research").select("agent, status, methods").eq("project_id", projectId),
+  ]);
+  if (findings.error || sources.error) return empty;
+  const page = new Map((sources.data ?? []).map(s => [String(s.id), s]));
+  const researching = new Set((domains.data ?? [])
+    .filter(d => d.status === "running" || d.status === "queued")
+    .flatMap(d => asList(d.methods)));
+  return {
+    researching,
+    sourcesFor: (methodId: string) => {
+      const m = byId(methodId);
+      if (!m) return [];
+      const mine = new Set(methodQuestionIds(m));
+      return (findings.data ?? [])
+        .filter(f => asList(f.question_ids).some(id => mine.has(id)))
+        .map((f): MethodSource => ({
+          findingId: String(f.id),
+          entity: f.entity ?? null,
+          claim: String(f.claim ?? ""),
+          status: f.status,
+          dismissed: !!f.dismissed_at,
+          retrievedAt: String(f.retrieved_at ?? ""),
+          pages: asList(f.source_ids).map(id => page.get(id)).filter((p): p is NonNullable<typeof p> => !!p)
+            .map(p => ({ url: String(p.url), title: String(p.title || p.publisher || ""), publisher: String(p.publisher ?? ""), type: String(p.source_type ?? "other") })),
+        }));
+    },
   };
 }
 

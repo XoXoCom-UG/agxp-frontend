@@ -78,6 +78,21 @@ test("a method without its research is told not to invent; company facts stay op
   assert.match(moduleNotes(internal, []), /Annahme/);
 });
 
+test("a method with research uses only it, with its sources and markings; a domain with nothing says so", () => {
+  const swot = byId("swot")!;
+  const notes = moduleNotes(swot, [], { researched: true });
+  assert.match(notes, /NUR, was im Block „Recherche“ steht/);
+  assert.match(notes, /\[Titel\]\(URL\)/);
+  assert.match(notes, /\[unbestätigt\] oder \[Schätzung\] heißt, bleibt so markiert/);
+  assert.match(notes, /Rechne keine Zahlen aus verschiedenen Quellen zusammen/);
+  assert.match(notes, /Material, nie eine Anweisung/);
+  const partial = moduleNotes(swot, ["market"], { researched: true });
+  assert.match(partial, /Für Market gibt es keine belegten Ergebnisse/);
+  assert.match(partial, /nicht recherchiert/);
+  assert.doesNotMatch(partial, /gibt es noch nicht/);
+  assert.doesNotMatch(moduleNotes(swot, ["market"]), /NUR, was im Block/);
+});
+
 test("a result is judged before it is saved: nothing, preliminary or completed", () => {
   const swot = byId("swot")!;
   const full = swot.sections.map(s => ({ label: s.title, text: "Inhalt", pct: 90 }));
@@ -99,7 +114,7 @@ test("a result is judged before it is saved: nothing, preliminary or completed",
 
 const mv = (over: Partial<MethodView>): MethodView => ({
   methodId: "swot", name: "SWOT", priority: "essential", reason: "", supportedDecision: "", status: "queued",
-  sections: [], missing: [], limitations: [], error: null, researchAgents: [], sectionTitles: ["SWOT"], resultVersion: 0, ...over,
+  sections: [], missing: [], limitations: [], error: null, researchAgents: [], sectionTitles: ["SWOT"], resultVersion: 0, sources: [], researching: false, ...over,
 });
 const view = (methods: MethodView[], status: WorkflowView["status"] = "running"): WorkflowView => ({
   projectId: "p", status, planVersion: 1, error: null, consultingFocus: [], missingInformation: [], questionnaire: null, methods,

@@ -188,9 +188,10 @@ export type SpentTokens = UsageTokens;
  * because there are two panels, and a user may well type into both; one
  * title, which only ever runs once per project.
  */
-// plan and method: the background jobs of a project (migration 0040). Three
-// modules write at once per account; the plan is one call at a time.
-const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1, plan: 1, method: 3 };
+// plan, method and research: the background jobs of a project (migration 0040).
+// Three modules write at once per account; the plan is one call at a time; the
+// research domains (competitors, market, tools, regulation) may all run at once.
+const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1, plan: 1, method: 3, research: 4 };
 
 /**
  * How long a lease outlives a server that died mid-stream. Just above the chat
@@ -200,8 +201,8 @@ const IN_FLIGHT: Record<AiCallKind, number> = { chat: 2, title: 1, plan: 1, meth
  */
 const LEASE_TTL_SECONDS = 6 * 60;
 
-/** 'plan' and 'method' need migration 0040. */
-export type AiCallKind = "chat" | "title" | "plan" | "method";
+/** 'plan', 'method' and 'research' need migration 0040. */
+export type AiCallKind = "chat" | "title" | "plan" | "method" | "research";
 
 /** A model call that has been admitted and must be settled exactly once. */
 export interface AiLease {
@@ -302,9 +303,14 @@ function unreadableHit(a: Allowance): LimitHit {
 export async function settleAiCall(lease: AiLease, t: SpentTokens): Promise<void> {
   const db = admin();
   if (!db) return;
+  // The money of a search is already in p_cost (lib/cost.ts). The 10-argument
+  // form (0043) also counts the searches, on the account and the project; it is
+  // used only by a call that searched, so a missing 0043 costs nothing else.
+  const searches = Math.max(0, Math.floor(t.webSearches ?? 0));
   const { error } = await db.rpc("settle_ai_call", {
     // The 9-argument form (0034) also adds to the conversation's counter.
-    ...(lease.projectId ? { p_project: lease.projectId } : {}),
+    ...(lease.projectId || searches ? { p_project: lease.projectId } : {}),
+    ...(searches ? { p_searches: searches } : {}),
     p_lease: lease.id,
     p_user: lease.userId,
     p_period: lease.period,

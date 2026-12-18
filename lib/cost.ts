@@ -38,6 +38,23 @@ export const MODEL_PRICES: Record<string, Price> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
 };
 
+/**
+ * Server tools, in micro-USD per use, beside the model prices so there is one
+ * place to change them. Web search: $10 per 1,000 searches on the Claude API
+ * (checked 2026-12-17 against the web search tool page), on top of the tokens
+ * its results add to the input; a search that fails is not billed, and the
+ * dynamic filtering of web_search_20260318 costs nothing beyond its tokens.
+ */
+export const TOOL_PRICES = {
+  webSearch: 10_000,
+} as const;
+
+/**
+ * What the results of one search add to the input at most, for the reserve
+ * only: dynamic filtering keeps far less, a raw result page rarely more.
+ */
+export const WEB_SEARCH_RESERVE_TOKENS = 20_000;
+
 /** Claude Haiku 5.5 costs five times as much for a prompt over 100K tokens. */
 const HAIKU_LONG: Price = { input: 0.5, output: 2.5, cacheWrite: 0.625, cacheRead: 0.05 };
 const HAIKU_LONG_FROM = 100_000;
@@ -54,6 +71,8 @@ export interface UsageTokens {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  /** usage.server_tool_use.web_search_requests; absent where no search can run. */
+  webSearches?: number;
   /**
    * What these tokens cost, each call priced at its own model (addCall).
    * Absent: they are priced at Sonnet 5's rates.
@@ -73,7 +92,8 @@ export function costMicroUsd(t: UsageTokens, model?: string | null): number {
     n(t.input) * p.input +
     n(t.output) * p.output +
     n(t.cacheWrite) * p.cacheWrite +
-    n(t.cacheRead) * p.cacheRead,
+    n(t.cacheRead) * p.cacheRead +
+    Math.floor(n(t.webSearches ?? 0)) * TOOL_PRICES.webSearch,
   );
 }
 
@@ -89,6 +109,7 @@ export function addCall(spent: UsageTokens, call: UsageTokens, model: string | n
   spent.output += call.output;
   spent.cacheRead += call.cacheRead;
   spent.cacheWrite += call.cacheWrite;
+  if (call.webSearches) spent.webSearches = (spent.webSearches ?? 0) + call.webSearches;
   spent.microUsd = before + costMicroUsd(call, model);
 }
 
@@ -102,8 +123,17 @@ export const usd = (dollars: number) => Math.round(dollars * 1_000_000);
  * reached — both over-count, which is the safe direction. The real cost
  * replaces this the moment the call is settled.
  */
-export function reserveMicroUsd(inputTokens: number, maxOutputTokens: number): number {
-  return costMicroUsd({ input: inputTokens, output: maxOutputTokens, cacheRead: 0, cacheWrite: 0 });
+export function reserveMicroUsd(inputTokens: number, maxOutputTokens: number, maxSearches = 0): number {
+  // A call that may search also reserves every search it may make, and the
+  // tokens their results can add to its input.
+  const searches = Number.isFinite(maxSearches) && maxSearches > 0 ? Math.floor(maxSearches) : 0;
+  return costMicroUsd({
+    input: inputTokens + searches * WEB_SEARCH_RESERVE_TOKENS,
+    output: maxOutputTokens,
+    cacheRead: 0,
+    cacheWrite: 0,
+    webSearches: searches,
+  });
 }
 
 /** A rough upper estimate of tokens, from what the request carries. */

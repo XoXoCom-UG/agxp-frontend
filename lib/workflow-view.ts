@@ -29,12 +29,28 @@ export interface MethodView {
   missing: string[];
   limitations: string[];
   error: string | null;
-  /** The research it would need (on hold, 2026-12-11): why it is preliminary. */
+  /** The research it would need: why it is preliminary when it did not get it. */
   researchAgents: ResearchAgentId[];
+  /** What the web research found for its questions, each with its pages (migration 0043). */
+  sources: MethodSource[];
+  /** True while research it waits for is queued or running. */
+  researching: boolean;
   /** The section titles the method writes, for the document's order. */
   sectionTitles: string[];
   /** Bumped on every persisted result: a rerun shows the old one until this changes. */
   resultVersion: number;
+}
+
+/** One research finding a method was written from, as the document shows it under the method. */
+export interface MethodSource {
+  findingId: string;
+  entity: string | null;
+  claim: string;
+  status: "supported_by_source" | "unverified" | "estimated" | "unknown";
+  /** The person marked it as not relevant; the method was written again without it. */
+  dismissed: boolean;
+  retrievedAt: string;
+  pages: { url: string; title: string; publisher: string; type: string }[];
 }
 
 export interface WorkflowView {

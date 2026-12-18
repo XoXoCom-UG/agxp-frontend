@@ -4,11 +4,12 @@
  * prices, regulation), or that it is written from the person's text, their own
  * data, or only later. The registry's categories A-E come from here.
  *
- * The web research itself is ON HOLD (Ana, 2026-12-11: "we have not yet decided what
- * and how"): nothing in the app searches. A method that would need research is
- * written without it and saved as "preliminary" ("Written without research"),
- * never with facts about third parties from the model's memory. This file is
- * what Phase 2 starts from; lib/method-sources.test.ts holds it against the catalog.
+ * Web research runs for the pilot methods only (2026-12-17, RESEARCH_METHODS in
+ * lib/research-plan.ts; their questions are in lib/method-metadata.ts). Any other
+ * method that would need research is written without it and saved as
+ * "preliminary" ("Written without research"), never with facts about third
+ * parties from the model's memory. lib/method-sources.test.ts holds this file
+ * against the catalog.
  */
 
 import { TYPE_CATALOG } from "./agent-types.ts";

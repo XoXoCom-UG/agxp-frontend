@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costMicroUsd, usd, reserveMicroUsd, estimateInputTokens, addCall, usageMicroUsd, priceFor } from "./cost.ts";
+import { costMicroUsd, usd, reserveMicroUsd, estimateInputTokens, addCall, usageMicroUsd, priceFor, TOOL_PRICES, WEB_SEARCH_RESERVE_TOKENS, type UsageTokens } from "./cost.ts";
 
 test("a million tokens of each kind costs the list price", () => {
   assert.equal(costMicroUsd({ input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0 }), usd(2));
@@ -66,4 +66,28 @@ test("usage collected before a priced call keeps its Sonnet price", () => {
   const spent = { input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0 };
   addCall(spent, { input: 0, output: 1e6, cacheRead: 0, cacheWrite: 0 }, "claude-haiku-5-5");
   assert.equal(usageMicroUsd(spent), usd(2.5));
+});
+
+test("a web search costs a cent on top of its tokens", () => {
+  assert.equal(TOOL_PRICES.webSearch, usd(0.01));
+  const tokens = { input: 50_000, output: 2_000, cacheRead: 0, cacheWrite: 0 };
+  assert.equal(costMicroUsd({ ...tokens, webSearches: 7 }, "claude-sonnet-5-5"), costMicroUsd(tokens, "claude-sonnet-5-5") + usd(0.07));
+  // Garbage never lowers the total; half a search is not billed.
+  assert.equal(costMicroUsd({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: -3 }), 0);
+  assert.equal(costMicroUsd({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 1.9 }), usd(0.01));
+});
+
+test("searches are counted and priced when calls are collected", () => {
+  const spent: UsageTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  addCall(spent, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 4 }, "claude-sonnet-5-5");
+  addCall(spent, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, webSearches: 2 }, "claude-sonnet-5-5");
+  assert.equal(spent.webSearches, 6);
+  assert.equal(usageMicroUsd(spent), usd(0.06));
+});
+
+test("a reservation covers every search it allows and what their results add", () => {
+  const without = reserveMicroUsd(10_000, 8_000);
+  const withSearches = reserveMicroUsd(10_000, 8_000, 5);
+  assert.equal(withSearches - without, 5 * TOOL_PRICES.webSearch + 5 * WEB_SEARCH_RESERVE_TOKENS * 2);
+  assert.equal(reserveMicroUsd(10_000, 8_000, -2), without);
 });

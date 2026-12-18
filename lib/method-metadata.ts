@@ -98,16 +98,51 @@ export type InputId = keyof typeof INPUTS;
 
 /* ------------------------------- questions ------------------------------- */
 
+/** The shape of what a research question brings back. */
+export type AnswerType =
+  | "entities"    // companies, products, providers — each one checked on its own page
+  | "prices"      // public prices, with currency, billing period, tier and limits
+  | "statistics"  // numbers with year, region and who says so
+  | "evidence"    // claims about demand, needs or trends, each with a source
+  | "rules"       // regulations, with jurisdiction and dates
+  | "options";    // technical alternatives with their limits
+
+/** Which pages a question should rely on first. */
+export type SourceType = "official" | "authority" | "media" | "research" | "other";
+
+/**
+ * How fast an answer goes stale. Prices change monthly, market figures yearly,
+ * regulation with its deadlines; a company's existence and offer in between.
+ * lib/research-plan.ts turns this into how long a finding may be reused.
+ */
+export type Freshness = "price" | "market" | "regulation" | "company";
+
 /**
  * One question a method needs the web to answer. German, like every prompt;
- * {input} placeholders are filled from the project before it is asked. The
- * answer names exactly what the method's table needs, and the research agent
- * looks up nothing else.
+ * {input} placeholders are filled from the project before it is asked
+ * (lib/research-plan.ts). The answer names exactly what the method's table
+ * needs, and the research agent looks up nothing else.
+ *
+ * `id` is stable ("competitor-benchmark.direct"): a finding keeps the ids of
+ * the questions it answers, so question → finding → source → method stays
+ * traceable, and another method can ask the same question by id
+ * (MethodMeta.reuses) instead of writing a second, slightly different one —
+ * that is how SWOT and the Competitor Benchmark share one search.
  */
 export interface ResearchQuestion {
+  id: string;
   agent: ResearchAgentId;
   question: string;
   answer: string;
+  answerType: AnswerType;
+  /** A method's result without this answer is preliminary; an optional one only adds. */
+  required: boolean;
+  /** The project inputs its placeholders name, in order of appearance. */
+  inputs: InputId[];
+  /** Questions whose answer this one builds on (pricing after discovery). */
+  dependsOn: string[];
+  sourceTypes: SourceType[];
+  freshness: Freshness;
 }
 
 /* ------------------------------- the table ------------------------------- */
@@ -122,6 +157,11 @@ export interface MethodMeta {
   /** Other methods whose output this one builds on, as its own text says. */
   dependsOn?: string[];
   questions?: ResearchQuestion[];
+  /**
+   * Questions of OTHER methods this one is written from, by id: asked once
+   * for every method that needs them (a category-B method reusing research).
+   */
+  reuses?: string[];
 }
 
 const w = (x: string) => x.split(" ").filter(Boolean);
@@ -138,7 +178,37 @@ function t(description: string, sit: string, goals: string, stages: string, req:
   };
 }
 
-const q = (agent: ResearchAgentId, question: string, answer: string): ResearchQuestion => ({ agent, question, answer });
+interface QuestionOptions {
+  /** The last part of the id; q1, q2 … when not given. */
+  key?: string;
+  type?: AnswerType;
+  required?: boolean;
+  dependsOn?: string[];
+  sources?: SourceType[];
+  freshness?: Freshness;
+}
+
+/** The answer type and freshness a domain's questions have unless they say otherwise. */
+const DOMAIN_DEFAULTS: Record<ResearchAgentId, { type: AnswerType; freshness: Freshness; sources: SourceType[] }> = {
+  competitors: { type: "entities", freshness: "company", sources: ["official"] },
+  market: { type: "statistics", freshness: "market", sources: ["research", "authority", "media"] },
+  tools: { type: "prices", freshness: "price", sources: ["official"] },
+  regulation: { type: "rules", freshness: "regulation", sources: ["authority"] },
+};
+
+/** A question as written in the table below; its id is completed once its method is known. */
+const q = (agent: ResearchAgentId, question: string, answer: string, o: QuestionOptions = {}): ResearchQuestion => ({
+  id: o.key ?? "",
+  agent,
+  question,
+  answer,
+  answerType: o.type ?? DOMAIN_DEFAULTS[agent].type,
+  required: o.required ?? true,
+  inputs: [...new Set([...question.matchAll(/\{([a-z-]+)\}/g)].map(m => m[1] as InputId))],
+  dependsOn: o.dependsOn ?? [],
+  sourceTypes: o.sources ?? DOMAIN_DEFAULTS[agent].sources,
+  freshness: o.freshness ?? DOMAIN_DEFAULTS[agent].freshness,
+});
 
 export const METHOD_META: Record<string, MethodMeta> = {
   /* ---- shared by every expertise ---- */
@@ -154,11 +224,25 @@ export const METHOD_META: Record<string, MethodMeta> = {
     "sell idea startup", "market validate", "idea planning", "idea audience market", "problem known-competitors", {
       questions: [
         q("competitors",
-          "Welche 3-5 Anbieter oder Ersatzlösungen lösen {problem} heute für {audience} in {market}?",
-          "Je Alternative: Name, offizielle Website, was sie anbietet und für wen."),
+          "Welche Unternehmen bieten heute direkt ein Produkt oder einen Dienst wie {idea} für {audience} in {market} an?",
+          "Je Anbieter: Name, offizielle Website, Produkt, für wen, und ob es ihn wirklich gibt (eigene Seite gefunden). Nur direkte Wettbewerber.",
+          { key: "direct" }),
         q("competitors",
-          "Was bietet jede dieser Alternativen bei den Kriterien, die {audience} wichtig sind, und was kostet sie öffentlich?",
-          "Je Alternative und Kriterium: vorhanden, nicht vorhanden oder teilweise; der öffentliche Preis oder \"Preis nicht öffentlich\"."),
+          "Mit welchen indirekten Wettbewerbern und Ersatzlösungen lösen {audience} {problem} heute?",
+          "Je Alternative: Name, Website, was sie stattdessen leistet, und ob sie indirekter Wettbewerber oder Ersatzlösung ist.",
+          { key: "indirect" }),
+        q("competitors",
+          "Was bieten diese Anbieter bei den Kriterien, die {audience} wichtig sind, und was kosten sie laut ihrer eigenen Preisseite?",
+          "Je Anbieter: die wichtigsten Funktionen; der öffentliche Preis mit Währung, Abrechnungszeitraum, Tarif und Nutzungsgrenzen — oder \"Preis nicht öffentlich\".",
+          { key: "offer", type: "prices", freshness: "price", dependsOn: ["competitor-benchmark.direct", "competitor-benchmark.indirect"] }),
+        q("competitors",
+          "Wie positionieren sich diese Anbieter, und worin unterscheiden sie sich voneinander?",
+          "Je Anbieter: die Positionierung in seinen eigenen Worten und das, was ihn abhebt, mit Quelle.",
+          { key: "positioning", type: "evidence", required: false, dependsOn: ["competitor-benchmark.direct"] }),
+        q("competitors",
+          "Gibt es {known-competitors} wirklich, und was bieten sie für {audience}?",
+          "Je genanntem Namen: ob er auf einer eigenen offiziellen Seite existiert und was er anbietet. Ohne Beleg: \"nicht bestätigt\".",
+          { key: "named", required: false }),
       ],
     }),
   "Market / Opportunity Gaps": t("Market situation against its potential: demand the user does not serve yet.",
@@ -166,10 +250,24 @@ export const METHOD_META: Record<string, MethodMeta> = {
       questions: [
         q("market",
           "Wie groß ist der Markt für {idea} in {market}, und wie wächst er?",
-          "Marktgröße mit Wert, Jahr, Region und wer sie angibt; das Wachstum mit Zeitraum."),
+          "Marktgröße mit Wert, Währung, Jahr, Region, Methode (Schätzung oder Erhebung) und wer sie angibt; das Wachstum mit Zeitraum. Widersprüchliche Zahlen nebeneinander, nie verrechnet.",
+          { key: "size" }),
         q("market",
-          "Welche Nachfrage in {market} rund um {idea} bedient heute niemand gut?",
-          "Je Lücke: was Kunden suchen oder beklagen, mit Beleg — keine Lücke ohne Quelle."),
+          "Welche Trends bestimmen den Markt für {idea} in {market} gerade?",
+          "Die 3-5 wichtigsten Trends, je mit beobachtbarem Beleg (Zahl, Ereignis, Datum) und Quelle.",
+          { key: "trends", type: "evidence" }),
+        q("market",
+          "Welche Bedürfnisse von {audience} rund um {idea} in {market} bedient heute niemand gut?",
+          "Je Lücke: was Kunden suchen oder beklagen, mit Beleg — keine Lücke ohne Quelle.",
+          { key: "underserved", type: "evidence" }),
+        q("market",
+          "Welche Belege gibt es für Nachfrage nach {idea} in {market} (Verkaufszahlen, Umfragen, Suchinteresse)?",
+          "Je Beleg: was gemessen wurde, Zahl, Jahr, Region, Quelle. Kein Beleg gefunden: so sagen.",
+          { key: "demand", type: "evidence" }),
+        q("market",
+          "Welche Markteintrittsbarrieren gibt es für {idea} in {market}?",
+          "Je Barriere: was sie ist (Kosten, Regeln, Zertifizierung, Vertrieb, Lieferkette), mit Quelle.",
+          { key: "barriers", type: "evidence", required: false }),
       ],
     }),
   "Scenario Planning": t("Best, base and worst case for the plan, with early warning signs and responses.",
@@ -239,11 +337,24 @@ export const METHOD_META: Record<string, MethodMeta> = {
 
   /* ---- B: reuse the research ---- */
   "SWOT": t("Strengths, weaknesses, opportunities and threats of the plan.",
-    "sell idea startup", "validate market decide", "idea planning", "idea market", "known-competitors"),
+    "sell idea startup", "validate market decide", "idea planning", "idea market", "known-competitors", {
+      // The competitors and the market as the two research methods ask for them,
+      // asked once for all three; only the threats are its own question.
+      reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect", "market-opportunity-gaps.size", "market-opportunity-gaps.trends"],
+      questions: [
+        q("market",
+          "Welche äußeren Risiken treffen {idea} in {market}: neue Anbieter, Preisdruck, Regeln, Lieferketten?",
+          "Je Risiko: was passiert oder angekündigt ist, mit Datum und Quelle.",
+          { key: "threats", type: "evidence" }),
+      ],
+    }),
   "Idea Check": t("Your idea in one sentence: who it is for, which problem it solves, why now and how far it is.",
     "idea sell startup", "validate", "idea", "idea", "audience problem"),
   "Lean Canvas": t("One-page business model: problem, customer, value, solution, channels, revenue, costs, key metric, advantage.",
-    "startup idea sell", "validate market", "idea", "idea audience", "market budget"),
+    "startup idea sell", "validate market", "idea", "idea audience", "market budget", {
+      // The alternatives and their prices (revenue model, unfair advantage) and the market's size: nothing of its own to search.
+      reuses: ["competitor-benchmark.direct", "competitor-benchmark.offer", "market-opportunity-gaps.size"],
+    }),
   "Personas": t("Short profiles of the main user types: context, goal, frustration, reason to return.",
     "sell idea software", "market requirements", "idea planning", "audience", "market"),
   "Jobs-to-be-Done": t("Describes the job the user hires the product for: when, want, so that.",
@@ -396,3 +507,18 @@ export const METHOD_META: Record<string, MethodMeta> = {
   "Tech Debt Log": t("Shortcuts taken on purpose, why, and when to pay them back.",
     "startup software running", "risk", "building running", "stack"),
 };
+
+/* ---------------------------- question ids ----------------------------- */
+
+/** The same slug as methodId() in lib/method-registry.ts (which imports this file). */
+const slug = (name: string) => name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+// Every question gets its method's slug in front: "competitor-benchmark.direct", or ".q1" when it has no key.
+for (const [name, meta] of Object.entries(METHOD_META)) {
+  meta.questions?.forEach((x, i) => { x.id = `${slug(name)}.${x.id || `q${i + 1}`}`; });
+}
+
+/** Every research question by id. */
+export const RESEARCH_QUESTIONS: Record<string, ResearchQuestion> = Object.fromEntries(
+  Object.values(METHOD_META).flatMap(m => m.questions ?? []).map(x => [x.id, x]),
+);

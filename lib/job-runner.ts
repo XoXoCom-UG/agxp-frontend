@@ -18,9 +18,21 @@ import {
   MAX_ROUNDS, addGapRound, answersText, applyReview, mayCheckGaps, openPointsOf, phase, type ReviewVerdict,
 } from "@/lib/questionnaire";
 import {
-  byId, executionFor, jobRows, judgeResult, methodRows, moduleNotes, type MethodStatus,
+  byId, executionFor, jobRows, judgeResult, methodRows, methodsToRun, moduleNotes, type MethodStatus,
 } from "@/lib/workflow-plan";
-import { kickRunner, markChecked, queueGaps, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
+import { ensureResearch, kickRunner, markChecked, queueGaps, queueQuestionnaireReruns, readQuestionnaire, writeQuestionnaire } from "@/lib/workflow-server";
+import { RESEARCH_AGENT_IDS, type ResearchAgentId } from "@/lib/method-sources";
+import type { ConsultingMethod } from "@/lib/method-registry";
+import { emptyContext } from "@/lib/project-context";
+import { researchEnabledFor, searchBudget } from "@/lib/research-plan";
+import {
+  asTasks, markAnswered, methodQuestionIds, missingResearchFor, tasksOfMethod, type StoredTask,
+} from "@/lib/research-jobs";
+import {
+  checkResearch, researchContent, researchForMethod, researchSystemPrompt,
+  type CheckedResearch, type FindingForMethod, type NotFound, type RawResearch,
+} from "@/lib/research-facts";
+import { RESEARCH_MAX_CONTINUATIONS, RESEARCH_MAX_OUTPUT, anthropicSearch, countryCode } from "@/lib/research-engine";
 import type { StartInput } from "@/lib/workflow-server";
 
 /**
@@ -41,6 +53,12 @@ import type { StartInput } from "@/lib/workflow-server";
  *             and reused on a retry, so a retry never pays twice.
  *   method    one method module; its result is validated, saved, and only then
  *             shown — "completed", or "preliminary" with what it lacks.
+ *   research  one research domain (competitors, market, tools, regulation): the
+ *             questions of the selected methods, searched on the web with the
+ *             searches the project's budget grants (agxp_take_searches), checked
+ *             against the run's own search results (lib/research-facts.ts) and
+ *             saved as findings with their sources. The methods whose questions
+ *             it answers wait for it; every other method starts at once.
  *   review    (a plan job with payload.step "review", queued when the person
  *             answers a questionnaire round, lib/questionnaire.ts) rebuilds the
  *             context from the prompt plus the answers, asks the model whether
@@ -51,10 +69,11 @@ import type { StartInput } from "@/lib/workflow-server";
  * is busy defers the job without using up an attempt. A failed method fails
  * alone: the jobs after it still run, with what there is.
  *
- * Web research is on hold (Ana, 2026-12-11): there are no research jobs. A
- * method that would need research is written without it and saved as
- * "preliminary" ("Written without research"); the database keeps the 'research'
- * job kind and agxp_project_research (0040) for when it comes back.
+ * Web research is back (2026-12-17) for the methods in RESEARCH_METHODS
+ * (lib/research-plan.ts). A method outside them is written as before: without
+ * research, saved as "preliminary" ("Written without research"). Research that
+ * fails or runs out of budget never stops a method: it is written with what
+ * there is, and says what it lacks.
  */
 
 /** Longer than the runner may live (maxDuration 300 s), so a lease never ends under a running job. */
@@ -69,7 +88,7 @@ interface Job {
   project_id: string;
   owner_id: string;
   key: string;
-  kind: "plan" | "method";
+  kind: "plan" | "method" | "research";
   payload: Record<string, unknown>;
   attempts: number;
   max_attempts: number;
@@ -158,7 +177,7 @@ async function runOne(db: SupabaseClient, anthropic: Anthropic, worker: string, 
         : job.payload.step === "gaps" ? await gapsJob(db, anthropic, job, meter)
           : await planJob(db, anthropic, job, meter))
       : job.kind === "method" ? await methodJob(db, anthropic, job, meter)
-        : { outcome: "failed", error: "Research is not available yet." };
+        : await researchJob(db, anthropic, job, meter);
   } catch (err) {
     if (err instanceof Deferred) result = { outcome: "defer", retryIn: 20 };
     else if (err instanceof Refused) result = { outcome: "failed", error: err.message };
@@ -193,6 +212,12 @@ async function afterJob(db: SupabaseClient, job: Job, result: Outcome, status: s
         : { status: "queued", error: result.outcome === "defer" ? null : result.error ?? null, updated_at: now })
         .eq("project_id", job.project_id).eq("method_id", methodId);
     }
+  } else if (job.kind === "research" && final) {
+    // Tried and failed for good: the methods waiting for it go on without it (the
+    // queue treats a failed dependency as finished) and say what they lack.
+    await db.from("agxp_project_research").update({
+      status: "failed", error: result.error ?? "The research could not be done.", updated_at: now,
+    }).eq("project_id", job.project_id).eq("agent", String(job.payload.agent)).eq("run_version", Number(job.payload.version ?? 0));
   } else if (job.kind === "plan" && job.payload.step === "review") {
     // An evaluation that could not run must not leave the round waiting for ever.
     if (final) await abandonReview(db, job);
@@ -234,8 +259,10 @@ export async function refreshMethodStatuses(db: SupabaseClient, projectId: strin
   const state = new Map((jobs ?? []).map(j => [j.key as string, j.status as string]));
   for (const r of rows ?? []) {
     const deps = (r.depends_on ?? []) as string[];
-    const next: MethodStatus = deps.some(d => !["done", "failed", undefined].includes(state.get(d)))
-      ? "waiting_for_dependencies" : "queued";
+    const open = deps.filter(d => !["done", "failed", undefined].includes(state.get(d)));
+    // Researching while web research it waits for is running; waiting while anything else is open.
+    const next: MethodStatus = open.some(d => d.startsWith("research:") && state.get(d) === "running") ? "researching"
+      : open.length ? "waiting_for_dependencies" : "queued";
     if (next !== r.status) {
       await db.from("agxp_project_methods").update({ status: next, updated_at: new Date().toISOString() })
         .eq("project_id", projectId).eq("method_id", r.method_id).eq("status", r.status);
@@ -243,12 +270,17 @@ export async function refreshMethodStatuses(db: SupabaseClient, projectId: strin
   }
 }
 
-/** The lease every model call of a job takes, sized for the job; a busy account defers. */
-async function admit(owner: string, kind: "plan" | "method", reserve: number, meter: Meter) {
+/**
+ * The lease every model call of a job takes, sized for the job; a busy account
+ * defers. Research names its project, so it counts against the project's
+ * ceiling (conversationCeilingUsd) too: parallel domains cannot together spend
+ * more than the project may.
+ */
+async function admit(owner: string, kind: "plan" | "method" | "research", reserve: number, meter: Meter, projectId: string | null = null) {
   const allowance = await allowanceFor(owner);
   const hit = blocked(allowance);
   if (hit) throw new Refused(hit.message);
-  const admitted = await beginAiCall(allowance, owner, kind, reserve);
+  const admitted = await beginAiCall(allowance, owner, kind, reserve, projectId);
   if ("hit" in admitted) {
     if (admitted.status === 429) throw new Deferred();
     throw new Refused(admitted.hit.message);
@@ -313,14 +345,24 @@ async function planJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter
     }).eq("project_id", job.project_id);
   }
 
+  // The web research the selected methods need, queued before their jobs so
+  // they can wait for it (a dependency that does not exist yet would not hold
+  // them back). Methods without research questions wait for nothing.
+  const waits = await ensureResearch(db, { owner: job.owner_id, projectId: job.project_id, context, methods: methodsToRun(plan) });
+
   // 12. A row per method. 13. Its job. Keys are unique: nothing twice.
-  const rows = methodRows(plan, execution).map(r => ({
-    ...r,
-    project_id: job.project_id,
-    owner_id: job.owner_id,
-    ...(runnable.has(`method:${r.method_id}`) ? {} : { status: "failed", error: "Its dependencies form a cycle, so it cannot run." }),
-  }));
-  const jobs = jobRows(execution);
+  const rows = methodRows(plan, execution).map(r => {
+    const dependsOn = [...(waits.get(r.method_id) ?? []), ...r.depends_on];
+    return {
+      ...r,
+      depends_on: dependsOn,
+      status: dependsOn.length ? "waiting_for_dependencies" : "queued",
+      project_id: job.project_id,
+      owner_id: job.owner_id,
+      ...(runnable.has(`method:${r.method_id}`) ? {} : { status: "failed", error: "Its dependencies form a cycle, so it cannot run." }),
+    };
+  });
+  const jobs = jobRows(execution).map(j => ({ ...j, depends_on: [...(waits.get(String(j.payload.methodId)) ?? []), ...j.depends_on] }));
   const { error: rowError } = await db.from("agxp_project_methods").upsert(rows, { onConflict: "project_id,method_id", ignoreDuplicates: true });
   if (rowError) throw new Error(rowError.message);
   const { error: jobError } = await db.from("agxp_jobs").upsert(
@@ -414,7 +456,8 @@ async function reviewJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
   const next = applyReview(q, roundNo, verdict ?? { enough: true, note: "", questions: [] }, new Date().toISOString());
   if (!(await writeQuestionnaire(db, job.project_id, next))) throw new Error("The questionnaire could not be saved.");
   if (phase(next) === "finished") {
-    const queued = await queueQuestionnaireReruns(db, job.owner_id, job.project_id, next);
+    const { data: now } = await db.from("agxp_project_workflows").select("context").eq("project_id", job.project_id).maybeSingle();
+    const queued = await queueQuestionnaireReruns(db, job.owner_id, job.project_id, next, (now?.context ?? null) as ProjectContext | null);
     // Nothing to write again: the loop looks at the document as it is. Otherwise
     // it looks when the rewritten methods are done (afterJob).
     if (queued === 0) await maybeCheckGaps(db, job.owner_id, job.project_id);
@@ -502,11 +545,14 @@ async function methodJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
   await db.from("agxp_project_methods").update({ status: "generating", error: null, updated_at: new Date().toISOString() })
     .eq("project_id", job.project_id).eq("method_id", m.id);
 
-  // What it is written from: the person's text and the results it builds on.
-  // No web research yet, so all the research it would need is missing.
+  // What it is written from: the person's text, the results it builds on, and
+  // the research of its own questions — never the whole research of the project.
   const { data: upstreamRows } = await db.from("agxp_project_methods").select("method_id, sections").eq("project_id", job.project_id)
     .in("method_id", m.methodDependencies.map(n => byId(n)?.id ?? n)).in("status", ["completed", "preliminary"]);
-  const missingResearch = m.researchDependencies;
+  // Pilot methods read their research (null without migration 0043).
+  const research = researchEnabledFor(m) ? await readMethodResearch(db, job.project_id, m) : null;
+  const missingResearch = research ? missingResearchFor(m, research.findings) : m.researchDependencies;
+  const researchText = research ? researchForMethod(research.tasks, research.findings, research.notFound) : "";
   const upstream = cleanUpstream(m, (upstreamRows ?? []).map(r => ({
     methodId: r.method_id,
     text: (Array.isArray(r.sections) ? r.sections : []).map((s: { heading?: string; label: string; text: string }) => `## ${s.heading || s.label}\n${s.text}`).join("\n\n"),
@@ -516,7 +562,8 @@ async function methodJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
     : (wf.input as StartInput).text;
   // What the person answered to the follow-up questions is part of what they said.
   const answers = answersText(await readQuestionnaire(db, job.project_id));
-  const content = moduleContent(answers ? `${source}\n\n${answers}` : source, upstream, moduleNotes(m, missingResearch));
+  const content = moduleContent(answers ? `${source}\n\n${answers}` : source, upstream,
+    moduleNotes(m, missingResearch, { researched: !!research?.findings.length }), researchText);
 
   const reserve = 2 * reserveMicroUsd(estimateInputTokens({ chars: methodModulePrompt(m).length + content.length }), MODULE_MAX_OUTPUT);
   const lease = await admit(job.owner_id, "method", reserve, meter);
@@ -542,4 +589,179 @@ async function methodJob(db: SupabaseClient, anthropic: Anthropic, job: Job, met
   }).eq("project_id", job.project_id).eq("method_id", m.id);
   if (error) throw new Error(error.message);
   return { outcome: "done" };
+}
+
+/* --------------------------------- research -------------------------------- */
+
+/** One research domain: its open questions, searched within the searches the project grants it. */
+async function researchJob(db: SupabaseClient, anthropic: Anthropic, job: Job, meter: Meter): Promise<Outcome> {
+  const agent = String(job.payload.agent) as ResearchAgentId;
+  const version = Number(job.payload.version ?? 0);
+  if (!RESEARCH_AGENT_IDS.includes(agent)) throw new Refused("Unknown research domain.");
+  const [{ data: row }, { data: wf }] = await Promise.all([
+    db.from("agxp_project_research").select("questions, run_version").eq("project_id", job.project_id).eq("agent", agent).maybeSingle(),
+    db.from("agxp_project_workflows").select("context, input").eq("project_id", job.project_id).maybeSingle(),
+  ]);
+  if (!row || !wf) throw new Refused("The project's research is missing.");
+  // A newer plan asked this domain again: that run decides, this one is done.
+  if (Number(row.run_version ?? 0) !== version) return { outcome: "done" };
+  const all = asTasks(row.questions);
+  const tasks = all.filter(t => !t.answeredAt);
+  if (!tasks.length) {
+    await db.from("agxp_project_research").update({ status: "completed", updated_at: new Date().toISOString() })
+      .eq("project_id", job.project_id).eq("agent", agent).eq("run_version", version);
+    return { outcome: "done" };
+  }
+  await db.from("agxp_project_research").update({ status: "running", updated_at: new Date().toISOString() })
+    .eq("project_id", job.project_id).eq("agent", agent).eq("run_version", version);
+  await refreshMethodStatuses(db, job.project_id);
+
+  const ctx = (wf.context ?? null) as ProjectContext | null ?? emptyContext(wf.input as StartInput);
+  // The searches, from the project's one budget, atomically: domains running at once share it.
+  const { data: granted, error: grantError } = await db.rpc("agxp_take_searches", {
+    p_project: job.project_id, p_want: Math.max(1, Number(job.payload.searches ?? 0)), p_budget: searchBudget(),
+  });
+  if (grantError) throw new Error(`searches could not be granted: ${grantError.message}`);
+  const searches = Number(granted ?? 0);
+  if (searches <= 0) {
+    // The budget is spent: nothing is searched, the methods are written without it and say so.
+    await saveResearch(db, job, agent, version, all, tasks, {
+      findings: [], sources: [], dropped: 0,
+      notFound: tasks.filter(t => t.required).map(t => ({ questionId: t.id, what: "Nicht recherchiert: das Suchbudget des Projekts ist aufgebraucht." })),
+    }, { failed: false, searches: 0, granted: 0, note: "The project's search budget is used up." });
+    return { outcome: "done" };
+  }
+
+  const system = researchSystemPrompt(agent, searches);
+  const content = researchContent(ctx, { tasks });
+  const stated = ctx.providedInputs.includes("market");
+  let raw: RawResearch | null = null;
+  try {
+    const reserve = reserveMicroUsd(
+      estimateInputTokens({ chars: system.length + content.length }) * (1 + RESEARCH_MAX_CONTINUATIONS),
+      RESEARCH_MAX_OUTPUT * 2,
+      searches,
+    );
+    const lease = await admit(job.owner_id, "research", reserve, meter, job.project_id);
+    try {
+      raw = await anthropicSearch(anthropic).research({
+        system, content, maxSearches: searches, country: stated ? countryCode(ctx.targetMarkets) : undefined,
+      }, meter.spent, AbortSignal.timeout(JOB_TIMEOUT_MS));
+    } finally {
+      await settle(lease, meter.spent);
+    }
+  } finally {
+    // What was granted and not used goes back to the project.
+    const used = Math.min(searches, meter.spent.webSearches ?? 0);
+    if (searches - used > 0) await db.rpc("agxp_return_searches", { p_project: job.project_id, p_unused: searches - used });
+  }
+
+  const checked = checkResearch(raw, { agent, tasks });
+  console.log(`[research] ${job.key}: ${checked.findings.length} findings, ${checked.sources.length} sources, ` +
+    `${checked.dropped} dropped, ${raw.searches} searches${raw.failed ? `, failed: ${raw.error}` : ""}`);
+  // Nothing came back and the call broke (provider down, refused): once more, then the methods go on without it.
+  if (raw.failed && !checked.findings.length) {
+    return { outcome: "retry", error: `The research could not be done (${raw.error ?? "search unavailable"}).`, retryIn: 20 };
+  }
+  await saveResearch(db, job, agent, version, all, tasks, checked, {
+    failed: raw.failed, searches: raw.searches, granted: searches,
+    note: raw.failed ? "The research stopped early; what it found is kept." : null,
+  });
+  return { outcome: "done" };
+}
+
+/**
+ * Saves a domain's checked research: its sources, its findings (a finding the
+ * person dismissed stays dismissed), and the domain row with what is answered
+ * now. Only while this run is still the domain's newest; a finding of an
+ * earlier version of the same questions is replaced, every other one stays.
+ */
+async function saveResearch(
+  db: SupabaseClient, job: Job, agent: ResearchAgentId, version: number, all: StoredTask[], asked: StoredTask[],
+  checked: CheckedResearch, run: { failed: boolean; searches: number; granted: number; note: string | null },
+) {
+  const now = new Date().toISOString();
+  const { data: cur } = await db.from("agxp_project_research").select("run_version, searches").eq("project_id", job.project_id).eq("agent", agent).maybeSingle();
+  if (!cur || Number(cur.run_version ?? 0) !== version) return;
+
+  const ids = new Map<string, string>();
+  if (checked.sources.length) {
+    const { data, error } = await db.from("agxp_research_sources").upsert(checked.sources.map(src => ({
+      project_id: job.project_id, owner_id: job.owner_id, url: src.url, title: src.title, publisher: src.publisher,
+      source_type: src.sourceType, published_at: src.publishedAt, excerpt: src.excerpt, retrieved_at: now,
+    })), { onConflict: "project_id,url" }).select("id, url");
+    if (error) throw new Error(`sources not saved: ${error.message}`);
+    for (const r of data ?? []) ids.set(String(r.url), String(r.id));
+  }
+
+  // What an earlier version of exactly these questions found no longer answers them (the market changed).
+  const askedIds = asked.flatMap(t => t.questionIds);
+  if (askedIds.length) {
+    await db.from("agxp_research_findings").delete().eq("project_id", job.project_id).eq("agent", agent)
+      .lt("run_version", version).containedBy("question_ids", askedIds);
+  }
+  if (checked.findings.length) {
+    const { error } = await db.from("agxp_research_findings").upsert(checked.findings.map(f => ({
+      project_id: job.project_id, owner_id: job.owner_id, agent, fingerprint: f.fingerprint,
+      question_ids: f.questionIds, method_ids: f.methodIds, entity: f.entity, attribute: f.attribute, relation: f.relation,
+      claim: f.claim, value: f.value, unit: f.unit, currency: f.currency, geographic_scope: f.geographicScope,
+      product_version: f.productVersion, pricing_tier: f.pricingTier, freshness: f.freshness, published_at: f.publishedAt,
+      retrieved_at: now, confidence: f.confidence, status: f.status, limitations: f.limitations,
+      source_ids: f.urls.map(u => ids.get(u)).filter((x): x is string => !!x), run_version: version, updated_at: now,
+    })), { onConflict: "project_id,agent,fingerprint" });
+    if (error) throw new Error(`findings not saved: ${error.message}`);
+  }
+
+  // A run that stopped early leaves what it did not answer open, so Try again asks it again.
+  const answered = run.failed
+    ? asked.filter(t => checked.findings.some(f => f.questionIds.some(id => t.questionIds.includes(id)))).map(t => t.id)
+    : asked.map(t => t.id);
+  const { error } = await db.from("agxp_project_research").update({
+    status: "completed",
+    questions: markAnswered(all, answered, now),
+    not_found: checked.notFound,
+    searches: Number(cur.searches ?? 0) + run.searches,
+    searches_granted: run.granted,
+    error: run.note,
+    updated_at: now,
+  }).eq("project_id", job.project_id).eq("agent", agent).eq("run_version", version);
+  if (error) throw new Error(`research not saved: ${error.message}`);
+}
+
+/** The research a method is written from: its tasks, the findings of its questions with their pages, what was not found. */
+async function readMethodResearch(db: SupabaseClient, projectId: string, m: ConsultingMethod): Promise<{
+  tasks: StoredTask[];
+  findings: (FindingForMethod & { agent: ResearchAgentId })[];
+  notFound: NotFound[];
+} | null> {
+  const ids = methodQuestionIds(m);
+  const agents = [...new Set(m.researchQuestions.map(q => q.agent))];
+  const [rows, found] = await Promise.all([
+    db.from("agxp_project_research").select("agent, questions, not_found").eq("project_id", projectId).in("agent", agents),
+    db.from("agxp_research_findings").select("agent, question_ids, entity, attribute, relation, claim, value, unit, currency, geographic_scope, pricing_tier, published_at, status, limitations, retrieved_at, source_ids")
+      .eq("project_id", projectId).in("agent", agents).is("dismissed_at", null).overlaps("question_ids", ids).order("created_at").limit(80),
+  ]);
+  if (rows.error || found.error) {
+    console.error("[research] cannot read the method's research:", (rows.error ?? found.error)?.message);
+    return null;
+  }
+  const sourceIds = [...new Set((found.data ?? []).flatMap(f => (f.source_ids ?? []) as string[]))];
+  const { data: pages } = sourceIds.length
+    ? await db.from("agxp_research_sources").select("id, url, title").in("id", sourceIds)
+    : { data: [] as { id: string; url: string; title: string }[] };
+  const page = new Map((pages ?? []).map(p => [String(p.id), { url: String(p.url), title: String(p.title ?? "") }]));
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  return {
+    tasks: tasksOfMethod(m, rows.data ?? []),
+    findings: (found.data ?? []).map(f => ({
+      agent: f.agent as ResearchAgentId,
+      questionIds: list(f.question_ids),
+      entity: f.entity, attribute: f.attribute, relation: f.relation, claim: String(f.claim),
+      value: f.value, unit: f.unit, currency: f.currency, geographicScope: f.geographic_scope, pricingTier: f.pricing_tier,
+      publishedAt: f.published_at, status: f.status, limitations: list(f.limitations), retrievedAt: String(f.retrieved_at),
+      sources: list(f.source_ids).map(id => page.get(id)).filter((p): p is { url: string; title: string } => !!p),
+    })),
+    notFound: (rows.data ?? []).flatMap(r => (Array.isArray(r.not_found) ? r.not_found : []) as NotFound[])
+      .filter(n => n && typeof n.questionId === "string" && ids.includes(n.questionId)),
+  };
 }

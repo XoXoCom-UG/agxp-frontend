@@ -90,9 +90,10 @@ const byId = (id: string): ConsultingMethod | null => Object.values(METHOD_REGIS
 const RANK: Record<Priority, number> = { essential: 0, supporting: 1 };
 
 /**
- * `research: false` builds the graph without research nodes (web research is
- * on hold, 2026-12-11): a method waits only for the methods it builds on, and
- * `research.required` still says what it would need.
+ * `research: false` builds the graph without research nodes, as the workflow
+ * does: its research jobs are added per question set by ensureResearch
+ * (lib/workflow-server.ts), so a method waits here only for the methods it
+ * builds on, and `research.required` says what it would need.
  */
 export function resolveExecution(
   selected: { methodId: string; priority: Priority }[],

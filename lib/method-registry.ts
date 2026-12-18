@@ -26,7 +26,7 @@
 import { TYPE_CATALOG } from "./agent-types.ts";
 import { CONSULTANT_DELIVERABLES } from "./deliverables.ts";
 import { METHOD_RESEARCH, type MethodSource, type ResearchAgentId } from "./method-sources.ts";
-import { METHOD_META, type Goal, type InputId, type ResearchQuestion, type Situation, type Stage } from "./method-metadata.ts";
+import { METHOD_META, RESEARCH_QUESTIONS, type Goal, type InputId, type ResearchQuestion, type Situation, type Stage } from "./method-metadata.ts";
 import type { DocSection, Station } from "./deliverable-parts.ts";
 
 /** Where a method's text lives: its home document, its station labels, its section titles. */
@@ -259,7 +259,11 @@ function build(name: string, src: Source): ConsultingMethod {
     category,
     requiredInputs: meta?.required ?? [],
     optionalInputs: meta?.optional ?? [],
-    researchQuestions: meta?.questions ?? [],
+    // Its own questions, then those of other methods it is written from (by id, asked once for both).
+    researchQuestions: [
+      ...(meta?.questions ?? []),
+      ...(meta?.reuses ?? []).map(id => RESEARCH_QUESTIONS[id]).filter((x): x is ResearchQuestion => !!x),
+    ],
     researchDependencies: research.needs,
     optionalResearch: research.uses,
     methodDependencies: meta?.dependsOn ?? [],

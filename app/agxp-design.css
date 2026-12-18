@@ -10809,6 +10809,32 @@ html.light .ph-view[aria-selected="true"]{ background:#FFFFFF; }
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 .wfd-err{ margin:var(--sp-2) 0 0; font-size:11px; line-height:1.5; color:var(--destructive); }
+/* The research under a method (2026-12-17): one folded line, then each finding
+   with its status, its pages (host always visible) and a quiet ×. */
+.wfd-src{ margin:var(--sp-2) 0 0; font-size:11px; line-height:1.5; color:var(--muted-foreground); }
+.wfd-src > summary{ cursor:pointer; width:max-content; list-style:none; border-radius:5px; padding:1px 4px; margin-left:-4px; }
+.wfd-src > summary::-webkit-details-marker{ display:none; }
+.wfd-src > summary::before{ content:"›"; display:inline-block; margin-right:5px; transition:transform 140ms var(--ease-out); }
+.wfd-src[open] > summary::before{ transform:rotate(90deg); }
+.wfd-src > summary:focus-visible{ outline:2px solid var(--ring, var(--acc)); outline-offset:2px; }
+.wfd-src ul{ margin:var(--sp-2) 0 0; padding:0; list-style:none; display:grid; gap:6px; }
+.wfd-src li{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+.wfd-src-claim{ color:var(--foreground); flex:1 1 16rem; min-width:0; }
+.wfd-src-claim b{ font-weight:600; }
+.wfd-src-tag{ flex:none; font-size:10px; font-weight:500; padding:0 6px; border-radius:999px; background:var(--tint-1); }
+.wfd-src-tag.is-supported_by_source{ color:var(--success); }
+.wfd-src-tag.is-unverified, .wfd-src-tag.is-estimated{ color:#a87b0a; }
+.wfd-src-link{ color:var(--muted-foreground); text-decoration:underline; text-underline-offset:2px; }
+.wfd-src-date{ font-variant-numeric:tabular-nums; }
+.wfd-src-x{
+  flex:none; margin-left:auto; width:20px; height:20px; padding:0; border:none; border-radius:5px;
+  background:none; color:var(--muted-foreground); cursor:pointer; font-size:13px; line-height:1;
+}
+@media (hover:hover) and (pointer:fine){
+  .wfd-src > summary:hover, .wfd-src-x:hover{ background:var(--tint-1); }
+  .wfd-src-link:hover{ color:var(--foreground); }
+}
+@media (prefers-reduced-motion:reduce){ .wfd-src > summary::before{ transition:none; } }
 .wfd-m.is-empty{ padding:var(--sp-4) 0 0; }
 .wfd-head{ display:flex; align-items:center; gap:var(--sp-3); min-width:0; }
 .wfd-name{ font-size:var(--text-sm); font-weight:600; color:var(--muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

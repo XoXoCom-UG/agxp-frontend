@@ -4,7 +4,7 @@ import type { WorkflowView } from "@/lib/workflow-view";
 /**
  * The browser's half of the project workflow (2026-12-11). Start is one
  * request that returns as soon as the project exists; everything after it —
- * plan, methods — runs on the server as jobs, and the screen learns
+ * plan, research, methods — runs on the server as jobs, and the screen learns
  * about it from Supabase Realtime (the three workflow tables are in the
  * supabase_realtime publication, migration 0040, and RLS lets each person see
  * only their own rows). On any change it reads the whole view again from the
@@ -66,6 +66,20 @@ export async function rerunMethod(projectId: string, methodId: string): Promise<
   }
 }
 
+/** Marks a research finding as not relevant; the methods that read it are written again without it. */
+export async function dismissFinding(projectId: string, findingId: string): Promise<void> {
+  const auth = await token();
+  const res = await fetch("/api/projects/research/dismiss", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth}` },
+    body: JSON.stringify({ projectId, findingId }),
+  }).catch(() => null);
+  if (!res?.ok) {
+    const json = await res?.json().catch(() => null) as { error?: string } | null;
+    throw new WorkflowError(json?.error || "The finding could not be marked. Try again.", "server");
+  }
+}
+
 /**
  * Sends one round of the follow-up questions: the answers (question id → what
  * was picked or written), or nothing to skip it. The server evaluates them as
@@ -92,7 +106,8 @@ export function subscribeWorkflow(projectId: string, onChange: () => void): () =
   const supabase = createClient();
   const filter = `project_id=eq.${projectId}`;
   const channel = supabase.channel(`workflow:${projectId}`);
-  for (const table of ["agxp_project_workflows", "agxp_project_methods"]) {
+  // The research tables too (0040 / 0043): "Researching…" and the sources arrive live.
+  for (const table of ["agxp_project_workflows", "agxp_project_methods", "agxp_project_research", "agxp_research_findings"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => onChange());
   }
   channel.subscribe();

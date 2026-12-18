@@ -104,19 +104,31 @@ test("situations, goals, stages and inputs use the vocabularies, and every metho
   }
 });
 
-test("only the ten research methods ask the web, and only for what their inputs can fill", () => {
+test("research methods ask the web, reuse methods only through questions, and only for what inputs can fill", () => {
+  const ids = new Set<string>();
   for (const m of methods) {
     assert.equal(m.researchDependencies, METHOD_RESEARCH[m.name].needs, m.name);
     assert.equal(m.optionalResearch, METHOD_RESEARCH[m.name].uses, m.name);
-    if (m.category !== "A") { assert.deepEqual(m.researchQuestions, [], m.name); continue; }
-    assert.ok(m.researchQuestions.length > 0, `${m.name}: a research method with no question`);
+    // C, D and E never search; B may, through questions of its own or reused by id (SWOT).
+    if (m.category !== "A" && m.category !== "B") { assert.deepEqual(m.researchQuestions, [], m.name); continue; }
+    if (m.category === "A") assert.ok(m.researchQuestions.length > 0, `${m.name}: a research method with no question`);
     for (const rq of m.researchQuestions) {
       assert.ok(m.researchDependencies.includes(rq.agent), `${m.name}: asks ${rq.agent}, which it does not depend on`);
+      assert.match(rq.id, /^[a-z0-9-]+\.[a-z0-9-]+$/, `${m.name}: question without a stable id`);
+      assert.ok(rq.answer.length > 10, `${m.name}: the question says nothing about its answer`);
+      assert.ok(rq.sourceTypes.length > 0, `${rq.id}: no preferred source`);
+      // A question's placeholders are its OWN method's inputs; a reused one was checked with its method.
+      if (!rq.id.startsWith(`${m.id}.`)) continue;
+      ids.add(rq.id);
       for (const [, ph] of rq.question.matchAll(/\{([a-z-]+)\}/g)) {
         assert.ok(m.requiredInputs.includes(ph as never) || m.optionalInputs.includes(ph as never), `${m.name}: {${ph}} is not an input`);
       }
-      assert.ok(rq.answer.length > 10, `${m.name}: the question says nothing about its answer`);
+      assert.deepEqual(rq.inputs, [...new Set([...rq.question.matchAll(/\{([a-z-]+)\}/g)].map(x => x[1]))]);
     }
+  }
+  // Every question is asked under one id, and a dependency names a real question.
+  for (const m of methods) for (const rq of m.researchQuestions) {
+    for (const d of rq.dependsOn) assert.ok(ids.has(d), `${rq.id}: depends on unknown ${d}`);
   }
 });
 

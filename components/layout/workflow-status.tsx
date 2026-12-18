@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useT } from "@/lib/language";
 import { md } from "@/lib/markdown";
-import { hasResult, type MethodView, type WorkflowView } from "@/lib/workflow-view";
+import { hasResult, type MethodSource, type MethodView, type WorkflowView } from "@/lib/workflow-view";
+import { dismissFinding } from "@/lib/workflow-client";
 import type { MethodStatus } from "@/lib/workflow-plan";
 import { IconRefresh, IconSpark } from "@/components/layout/agxp-icons";
 
@@ -18,17 +19,14 @@ import { IconRefresh, IconSpark } from "@/components/layout/agxp-icons";
  *
  * It only shows what the database says — a result appears once it was saved
  * and checked, never while it is still being written.
+ *
+ * Under a method written from web research: its sources, folded away in one
+ * quiet line ("Sources · 7"). Open, each finding with its status and its
+ * pages (the host always visible), and a × that marks it as not relevant —
+ * the method is then written again without it (2026-12-17).
  */
 
 const RUNNING: MethodStatus[] = ["queued", "waiting_for_dependencies", "researching", "generating"];
-
-/** The research domains, in the words the dot's tooltip uses (lib/method-sources.ts RESEARCH_LABELS). */
-const RESEARCH_WORDS: Record<string, string> = {
-  competitors: "Competitors",
-  market: "Market",
-  tools: "Tools & prices",
-  regulation: "Regulation",
-};
 
 export function WorkflowDocument({ workflow, onRerun, onRefine, refineBusy }: {
   workflow: WorkflowView;
@@ -58,14 +56,15 @@ export function WorkflowDocument({ workflow, onRerun, onRefine, refineBusy }: {
   return (
     <>
       {workflow.methods.map(m => (
-        <WorkflowMethod key={m.methodId} m={m} onRerun={onRerun} onRefine={onRefine} refineBusy={refineBusy} />
+        <WorkflowMethod key={m.methodId} m={m} projectId={workflow.projectId} onRerun={onRerun} onRefine={onRefine} refineBusy={refineBusy} />
       ))}
     </>
   );
 }
 
-function WorkflowMethod({ m, onRerun, onRefine, refineBusy }: {
+function WorkflowMethod({ m, projectId, onRerun, onRefine, refineBusy }: {
   m: MethodView;
+  projectId: string;
   onRerun?: (methodId: string) => Promise<void>;
   onRefine?: (label: string, draft: { text: string; missing?: string }) => void;
   refineBusy?: boolean;
@@ -92,7 +91,11 @@ function WorkflowMethod({ m, onRerun, onRefine, refineBusy }: {
           <span className="wfd-name">{m.name}</span>
           <span className="wfd-state">
             {failed ? tr("Could not be written") : (
-              <><span className="spinner" aria-hidden="true" />{m.status === "generating" ? tr("Writing…") : tr("Coming up")}</>
+              <><span className="spinner" aria-hidden="true" />{
+                m.status === "generating" ? tr("Writing…")
+                  : m.status === "researching" || m.researching ? tr("Researching…")
+                    : tr("Coming up")
+              }</>
             )}
           </span>
           {failed && onRerun && (
@@ -110,9 +113,10 @@ function WorkflowMethod({ m, onRerun, onRefine, refineBusy }: {
   const open = m.missing.join(" · ");
   const why: string[] = [];
   if (m.status === "preliminary") {
-    if (m.researchAgents.length) {
-      why.push(tr("Written without research: {list}", { list: m.researchAgents.map(a => tr(RESEARCH_WORDS[a] ?? a)).join(", ") }));
-    }
+    // The limitation names what it actually lacked ("Written without research: Competitors, Market").
+    const lacked = m.limitations.find(l => l.startsWith("Written without research:"));
+    const agents = lacked ? lacked.slice(lacked.indexOf(":") + 1).split(",").map(x => x.trim()).filter(Boolean) : [];
+    if (agents.length) why.push(tr("Written without research: {list}", { list: agents.map(a => tr(a)).join(", ") }));
     if (m.limitations.some(l => l.startsWith("Not written yet"))) why.push(tr("Some sections are still missing"));
   }
   const dotNote = [tr("Preliminary"), ...why].join(" · ");
@@ -145,7 +149,62 @@ function WorkflowMethod({ m, onRerun, onRefine, refineBusy }: {
         </div>
       ))}
       {open && <p className="wfd-open" title={open}>{tr("Still open: {list}", { list: open })}</p>}
+      <MethodSources projectId={projectId} sources={m.sources} />
       {error && <p className="wfd-err" role="alert">{error}</p>}
     </section>
+  );
+}
+
+const STATUS_WORDS: Record<MethodSource["status"], string> = {
+  supported_by_source: "Supported by source",
+  unverified: "Unverified",
+  estimated: "Estimate",
+  unknown: "Not public",
+};
+
+function hostOf(url: string): string {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
+}
+
+/** The research a method was written from: one folded line, then each finding with its pages. */
+function MethodSources({ projectId, sources }: { projectId: string; sources: MethodSource[] }) {
+  const tr = useT();
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const shown = sources.filter(s => !s.dismissed && !hidden.includes(s.findingId));
+  if (!shown.length) return null;
+
+  async function dismiss(id: string) {
+    setError("");
+    setHidden(h => [...h, id]);
+    try { await dismissFinding(projectId, id); }
+    catch (e) {
+      setHidden(h => h.filter(x => x !== id));
+      setError(e instanceof Error ? tr(e.message) : tr("Try again later."));
+    }
+  }
+
+  return (
+    <details className="wfd-src">
+      <summary>{tr("Sources · {n}", { n: String(shown.length) })}</summary>
+      <ul>
+        {shown.map(s => (
+          <li key={s.findingId}>
+            <span className={`wfd-src-tag is-${s.status}`}>{tr(STATUS_WORDS[s.status])}</span>
+            <span className="wfd-src-claim">{s.entity ? <b>{s.entity}: </b> : null}{s.claim}</span>
+            {s.pages.map(p => (
+              <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+                className="wfd-src-link" title={p.title || p.url}>
+                {hostOf(p.url)}
+              </a>
+            ))}
+            {s.retrievedAt && <span className="wfd-src-date">{s.retrievedAt.slice(0, 10)}</span>}
+            <button type="button" className="wfd-src-x" onClick={() => dismiss(s.findingId)}
+              data-tooltip={tr("Not relevant — write without it")} aria-label={tr("Mark as not relevant")}>×</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="wfd-err" role="alert">{error}</p>}
+    </details>
   );
 }
