@@ -57,7 +57,10 @@ test("C: Competitor Benchmark, SWOT and Lean Canvas share the competitor questio
   assert.ok(market.methods.includes("lean-canvas"));
   // The method sees only the tasks of its own questions.
   const lean = tasksForMethod("lean-canvas", plan.domains).flatMap(t => t.questionIds).sort();
-  assert.deepEqual(lean, ["competitor-benchmark.direct", "competitor-benchmark.offer", "market-opportunity-gaps.size"]);
+  assert.deepEqual(lean, [
+    "competitor-benchmark.direct", "competitor-benchmark.indirect", "competitor-benchmark.offer",
+    "market-opportunity-gaps.size", "market-opportunity-gaps.underserved",
+  ]);
 });
 
 test("one research job per domain: discovery and prices are one call, prices after discovery", () => {
@@ -155,4 +158,14 @@ test("the search budget comes from the environment, within its bounds", () => {
   assert.equal(searchBudget({ RESEARCH_SEARCH_BUDGET: "999" }), 40);
   assert.equal(searchBudget({ RESEARCH_SEARCH_BUDGET: "-3" }), 0);
   assert.equal(searchBudget({ RESEARCH_SEARCH_BUDGET: "x" }), DEFAULT_SEARCH_BUDGET);
+});
+
+test("a tight budget is shared in proportion, so no domain is left with its floor while another is full", () => {
+  const plan = planResearch({ context: ctx(), methods: RESEARCH_METHODS.map(n => ({ method: m(n), priority: "essential" as const })), searchesLeft: 24, now: NOW });
+  assert.equal(plan.allocated, 24);
+  for (const d of plan.domains) {
+    const want = Math.min(MAX_DOMAIN_SEARCHES, Math.max(2, d.tasks.reduce((n, t) => n + (t.required ? 2 : 1), 0)));
+    assert.ok(d.searches >= Math.floor(want / 2), `${d.agent}: ${d.searches} of ${want}`);
+  }
+  assert.equal(DEFAULT_SEARCH_BUDGET, 32);
 });

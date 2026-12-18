@@ -276,6 +276,11 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("market",
           "Welche Treiber und Unsicherheiten bestimmen in den nächsten 1-3 Jahren den Markt für {idea} in {market} (Nachfrage, Technik, Regeln, Preise)?",
           "Je Treiber: was sich ändert, ein beobachtbares Zeichen mit Zahl oder Ereignis, und die Quelle."),
+        // Best, base and worst case need ranges, not only drivers.
+        q("market",
+          "Welche Prognosen mit Spannen (optimistisch, Basis, pessimistisch) gibt es für Nachfrage und Preise rund um {idea} in {market}?",
+          "Je Prognose: Kennzahl, Wert oder Spanne mit Jahr und Region, wer sie erstellt hat und mit welcher Methode — als Schätzung markiert.",
+          { key: "forecasts", type: "statistics", required: false }),
       ],
     }),
   "Build / Buy / Partner Matrix": t("Per capability: build it, buy it or partner — scored on cost, time and control.",
@@ -284,6 +289,12 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Welche fertigen Produkte, Dienste oder möglichen Partner decken {capabilities} für {idea} schon ab?",
           "Je Fähigkeit: Name, was es abdeckt, öffentlicher Preis oder \"Preis nicht öffentlich\", Website."),
+        // The "Tools und Technologien" table: fit, pro, contra and effort per named option.
+        q("tools",
+          "Was leisten diese Produkte und Partner für {idea} im Einzelnen: Funktionen, Grenzen und Nachteile, Integrationen und Einführungsaufwand?",
+          "Je Option: die wichtigsten Funktionen, Grenzen und Nachteile laut Dokumentation oder unabhängigen Tests, " +
+          "vorhandene Integrationen, und der Einführungsaufwand (Dauer, Partner nötig) — mit Quelle.",
+          { key: "options", type: "options", dependsOn: ["build-buy-partner-matrix.q1"], sources: ["official", "media", "other"] }),
       ],
     }),
   "Cost Model (TCO)": t("One-time and monthly costs with assumptions, people time included.",
@@ -292,6 +303,16 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Was kosten die Dienste und Lizenzen, die {idea} braucht ({stack}), öffentlich — einmalig und monatlich?",
           "Je Dienst: Preismodell, Preis mit Einheit (pro Monat, pro Nutzer, pro 1.000 Aufrufe) und Stand der Preisseite."),
+        // The one-time costs beside the licences (2026-12-18: the table read "[nicht gefunden]"
+        // for setup, migration and training because nothing asked for them). Rarely on a
+        // price page, so partner price lists and published benchmarks count, as estimates.
+        q("tools",
+          "Was kosten Einrichtung, Datenübernahme (z. B. aus Excel oder einem Altsystem) und Schulung für diese Dienste bei {idea}, einmalig?",
+          "Je Position (Einrichtung, Migration, Schulung): Onboarding- oder Implementierungspakete der Anbieter mit Preis; " +
+          "sonst veröffentlichte Preise oder Tagessätze von Implementierungspartnern oder Richtwerte aus Vergleichsseiten " +
+          "und Studien — als Schätzung, mit Spanne, Einheit (pauschal, pro Tag, pro Nutzer) und wer sie angibt. " +
+          "Kostenlose Angebote (Selbst-Onboarding, Import-Assistent, Online-Kurse) als 0 mit Quelle.",
+          { key: "setup", dependsOn: ["cost-model-tco.q1"], sources: ["official", "media", "research", "other"] }),
       ],
     }),
   "Lean Tech Stack": t("Fastest stack to ship, with the trigger for replacing each choice.",
@@ -300,6 +321,10 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Welche verwalteten Dienste und Vorlagen eignen sich je Schicht (Frontend, Backend, Daten, Hosting) für ein MVP von {idea}, und ab welcher Nutzung werden sie teuer oder zu eng?",
           "Je Dienst: Schicht, kostenlose Grenze oder Preis, und das Limit, ab dem man wechseln müsste."),
+        q("tools",
+          "Was kosten diese Dienste im kostenlosen und im kleinsten bezahlten Tarif, und welche Grenzen (Nutzer, Anfragen, Speicher) haben diese Tarife?",
+          "Je Dienst und Tarif: Preis mit Einheit, die Grenzen des Tarifs und der Stand der Preisseite.",
+          { key: "tiers", dependsOn: ["lean-tech-stack.q1"] }),
       ],
     }),
   "Tech Stack Decisions (ADR)": t("Architecture decision records: what was decided, the alternatives, why, the consequence.",
@@ -308,6 +333,11 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Welche Optionen gibt es für die großen Technikentscheidungen von {idea} (Hosting, Datenbank, Framework), und worin unterscheiden sie sich laut Anbieter?",
           "Je Entscheidung mindestens zwei Optionen, je Option Preis und die Grenze, die der Anbieter selbst nennt."),
+        // The "Konsequenz" column: what each choice costs later.
+        q("tools",
+          "Welche Grenzen, Kostenfallen und Wechselaufwände nennen Dokumentation und Erfahrungsberichte für diese Optionen?",
+          "Je Option: die Konsequenz (Grenze, Kostensprung, Migrationsaufwand), mit Quelle; Erfahrungsberichte als unbestätigt.",
+          { key: "consequences", type: "options", required: false, dependsOn: ["tech-stack-decisions-adr.q1"], sources: ["official", "media", "other"] }),
       ],
     }),
   "Model Options": t("Compares 2-3 technical approaches including a simple baseline.",
@@ -316,6 +346,12 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Welche aktuellen KI-Modelle oder fertigen Dienste lösen {ai-task}, und was brauchen und kosten sie?",
           "Je Modell oder Dienst: Anbieter, welche Daten es braucht, Preis je Einheit."),
+        // The "Erklärbarkeit" and "Aufwand" columns.
+        q("tools",
+          "Wie erklärbar sind diese Modelle und Dienste für {ai-task}, wie viele und welche Daten brauchen sie zum Start, und welche Hosting- und Datenschutzoptionen (EU) bieten die Anbieter?",
+          "Je Option: Erklärbarkeit (wie Entscheidungen nachvollziehbar sind), Datenbedarf, Aufwand bis zum ersten Ergebnis, " +
+          "Hosting-Region und Datenschutzzusagen — mit Quelle.",
+          { key: "fit", type: "options", dependsOn: ["model-options.q1"], sources: ["official", "research", "media"] }),
       ],
     }),
   "Vendor Lock-in Check": t("Rates how hard it would be to leave each external service.",
@@ -324,6 +360,11 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("tools",
           "Wie kommt man von {vendors} wieder weg: Datenexport, Formate, Kündigungsfristen?",
           "Je Anbieter: ob ein Export möglich ist, in welchem Format, und die Kündigungsfrist."),
+        // The "Exit-Plan" column needs somewhere to go.
+        q("tools",
+          "Welche Alternativen zu {vendors} gibt es, und bieten sie Import oder Migrationshilfen von diesen Anbietern?",
+          "Je Anbieter 1-3 Alternativen: Name, Website, ob ein Import oder Migrationswerkzeug von diesem Anbieter existiert.",
+          { key: "alternatives", type: "entities" }),
       ],
     }),
   "Compliance Check": t("Regulations that apply, the requirement, status and action.",
@@ -332,6 +373,10 @@ export const METHOD_META: Record<string, MethodMeta> = {
         q("regulation",
           "Welche Regeln gelten für {idea} in {market}: DSGVO, EU AI Act (Risikoklasse), Aufsicht der Branche?",
           "Je Regel: was sie verlangt und ab wann, mit Gesetzestext oder Behörde als Quelle."),
+        q("regulation",
+          "Welche branchenspezifischen Regeln, Normen oder Zertifizierungen betreffen {idea} in {market}, und was verlangen sie mit welchen Fristen?",
+          "Je Regel oder Norm: wer sie herausgibt, was sie verlangt, ob sie Pflicht oder freiwillig ist, und Fristen — mit Quelle.",
+          { key: "industry", required: false, sources: ["authority", "official"] }),
       ],
     }),
 
@@ -351,12 +396,14 @@ export const METHOD_META: Record<string, MethodMeta> = {
   "Idea Check": t("Your idea in one sentence: who it is for, which problem it solves, why now and how far it is.",
     "idea sell startup", "validate", "idea", "idea", "audience problem", {
       // Who already does it, how people solve it today, and whether anyone asks for it.
-      reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect", "market-opportunity-gaps.demand"],
+      // "Warum jetzt": where the market is moving.
+      reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect", "market-opportunity-gaps.demand", "market-opportunity-gaps.trends"],
     }),
   "Lean Canvas": t("One-page business model: problem, customer, value, solution, channels, revenue, costs, key metric, advantage.",
     "startup idea sell", "validate market", "idea", "idea audience", "market budget", {
       // The alternatives and their prices (revenue model, unfair advantage) and the market's size: nothing of its own to search.
-      reuses: ["competitor-benchmark.direct", "competitor-benchmark.offer", "market-opportunity-gaps.size"],
+      // Plus how customers solve the problem today (Problem, Unfair advantage) and what nobody serves (Unique value).
+      reuses: ["competitor-benchmark.direct", "competitor-benchmark.indirect", "competitor-benchmark.offer", "market-opportunity-gaps.size", "market-opportunity-gaps.underserved"],
     }),
   "Personas": t("Short profiles of the main user types: context, goal, frustration, reason to return.",
     "sell idea software", "market requirements", "idea planning", "audience", "market", {

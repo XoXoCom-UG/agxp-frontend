@@ -34,7 +34,13 @@ export interface SearchProvider {
 
 /** Sonnet: finding the RIGHT competitors is the point of the research (Ana, 2026-12-10). */
 export const RESEARCH_MODEL = "claude-sonnet-5-5";
-export const RESEARCH_MAX_OUTPUT = 8000;
+/**
+ * Thinking, the text between searches and the JSON of up to
+ * MAX_FINDINGS_PER_DOMAIN findings all count against this. At 8000 a domain
+ * with several questions ran out mid-JSON and lost every finding (2026-12-18);
+ * a cut-off reply is now also salvaged finding by finding (research-facts.ts).
+ */
+export const RESEARCH_MAX_OUTPUT = 32000;
 /** A long search turn may pause (pause_turn); each continuation is one more request. */
 export const RESEARCH_MAX_CONTINUATIONS = 2;
 
@@ -133,6 +139,7 @@ export function anthropicSearch(anthropic: Anthropic): SearchProvider {
             error = `refused (${final.stop_details?.category ?? "no category"})`;
             break;
           }
+          if (final.stop_reason === "max_tokens") console.error(`[research] reply cut off at ${RESEARCH_MAX_OUTPUT} tokens; complete findings are kept`);
           if (final.stop_reason !== "pause_turn") break;
           // Paused mid-turn: send it back unchanged and let it go on.
           messages.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });

@@ -108,7 +108,8 @@ export interface CheckedResearch {
 
 /* --------------------------------- limits ---------------------------------- */
 
-export const MAX_FINDINGS_PER_DOMAIN = 40;
+/** Enough for 6-8 questions with several answers each (it was 40, which the first questions used up). */
+export const MAX_FINDINGS_PER_DOMAIN = 60;
 const MAX_ENTITY = 120;
 const MAX_CLAIM = 500;
 const MAX_FIELD = 120;
@@ -233,6 +234,11 @@ export function researchSystemPrompt(agent: ResearchAgentId, maxSearches: number
     `Für alle Fragen:\n` +
     `- Suche zuerst, dann antworte. Du hast höchstens ${maxSearches} Suchen: zuerst für die Pflichtfragen, in der ` +
     `angegebenen Reihenfolge. Eine Frage, die auf einer anderen aufbaut, beantwortest du mit den Funden der anderen.\n` +
+    `- Beantworte JEDE Frage so vollständig, wie die Suchergebnisse es erlauben: jeden Teil der Frage und jedes Feld ` +
+    `der erwarteten Antwort, je Anbieter oder Position ein eigener Fund. Keine Frage bleibt ohne Eintrag — entweder ` +
+    `Funde oder "notFound" mit dem, was fehlt. Hat eine Frage mehrere Teile (z. B. Einrichtung, Migration, Schulung), ` +
+    `bekommt jeder Teil einen Fund oder einen eigenen "notFound"-Eintrag. Verteile die Funde über alle Fragen, statt ` +
+    `die ersten zu füllen und die letzten leer zu lassen.\n` +
     `- Jeder Fund stammt aus einem Suchergebnis dieser Recherche und nennt genau diese Seite(n) in "urls". Nichts aus ` +
     `dem Gedächtnis, keine Adresse, die nicht in deinen Suchergebnissen stand, kein Preis und keine Zahl, die nicht ` +
     `auf der Seite steht.\n` +
@@ -301,7 +307,43 @@ function jsonBlock(text: string): unknown {
   for (const candidate of [...blocks.reverse(), text.trim()]) {
     try { return JSON.parse(candidate); } catch { /* next */ }
   }
-  return null;
+  return salvageJson(text);
+}
+
+/**
+ * A reply cut off mid-JSON (max_tokens) used to lose every finding. This keeps
+ * each COMPLETE object of "findings" and "notFound" up to the cut; the half
+ * object at the end is dropped. Null when there is nothing to keep.
+ */
+export function salvageJson(text: string): { findings: unknown[]; notFound: unknown[] } | null {
+  const start = [...text.matchAll(/\{\s*"findings"/g)].pop()?.index;
+  if (start === undefined) return null;
+  const body = text.slice(start);
+  const arrayOf = (key: string): unknown[] => {
+    const at = body.search(new RegExp(`"${key}"\\s*:\\s*\\[`));
+    if (at < 0) return [];
+    const out: unknown[] = [];
+    let i = body.indexOf("[", at) + 1;
+    while (i < body.length) {
+      while (i < body.length && /[\s,]/.test(body[i])) i++;
+      if (body[i] !== "{") break;
+      let depth = 0, inString = false, end = -1;
+      for (let j = i; j < body.length; j++) {
+        const c = body[j];
+        if (inString) { if (c === "\\") j++; else if (c === '"') inString = false; continue; }
+        if (c === '"') inString = true;
+        else if (c === "{") depth++;
+        else if (c === "}" && --depth === 0) { end = j; break; }
+      }
+      if (end < 0) break;
+      try { out.push(JSON.parse(body.slice(i, end + 1))); } catch { /* a broken object: skip it */ }
+      i = end + 1;
+    }
+    return out;
+  };
+  const findings = arrayOf("findings");
+  const notFound = arrayOf("notFound");
+  return findings.length || notFound.length ? { findings, notFound } : null;
 }
 
 const CONFIDENCE: Confidence[] = ["high", "medium", "low"];
@@ -477,8 +519,8 @@ const STATUS_WORD: Record<FindingStatus, string> = {
 };
 const RELATION_WORD: Record<Relation, string> = { direct: "direkter Wettbewerber", indirect: "indirekter Wettbewerber", substitute: "Ersatzlösung" };
 
-/** Only what the method asked for, and at most this much of it. */
-export const MAX_FINDINGS_PER_METHOD = 30;
+/** Only what the method asked for, and at most this much of it (shared fairly between its questions). */
+export const MAX_FINDINGS_PER_METHOD = 48;
 
 /**
  * The research a method is written from, as material for its prompt: per
@@ -491,10 +533,27 @@ export function researchForMethod(
   notFound: NotFound[],
 ): string {
   if (!tasks.length) return "";
+  // Round robin: every question gets its findings in turn, so the cap never
+  // leaves the last questions of a method with nothing (it used to fill the
+  // first ones and stop). A finding answering two questions counts once.
+  const per = tasks.map(t => findings.filter(f => f.questionIds.some(id => t.questionIds.includes(id))));
+  const picked = tasks.map(() => [] as FindingForMethod[]);
+  const used = new Set<FindingForMethod>();
   let left = MAX_FINDINGS_PER_METHOD;
-  const blocks = tasks.map(t => {
-    const mine = findings.filter(f => f.questionIds.some(id => t.questionIds.includes(id))).slice(0, Math.max(0, left));
-    left -= mine.length;
+  let more = true;
+  while (left > 0 && more) {
+    more = false;
+    for (let i = 0; i < tasks.length && left > 0; i++) {
+      const f = per[i].filter(x => !used.has(x))[0];
+      if (!f) continue;
+      more = true;
+      used.add(f);
+      picked[i].push(f);
+      left--;
+    }
+  }
+  const blocks = tasks.map((t, i) => {
+    const mine = picked[i];
     const gaps = notFound.filter(n => t.questionIds.includes(n.questionId));
     const lines = [
       ...mine.map(findingLine),

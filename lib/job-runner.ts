@@ -639,7 +639,7 @@ async function researchJob(db: SupabaseClient, anthropic: Anthropic, job: Job, m
   try {
     const reserve = reserveMicroUsd(
       estimateInputTokens({ chars: system.length + content.length }) * (1 + RESEARCH_MAX_CONTINUATIONS),
-      RESEARCH_MAX_OUTPUT * 2,
+      RESEARCH_MAX_OUTPUT * (1 + RESEARCH_MAX_CONTINUATIONS),
       searches,
     );
     const lease = await admit(job.owner_id, "research", reserve, meter, job.project_id);
@@ -739,7 +739,7 @@ async function readMethodResearch(db: SupabaseClient, projectId: string, m: Cons
   const [rows, found] = await Promise.all([
     db.from("agxp_project_research").select("agent, questions, not_found").eq("project_id", projectId).in("agent", agents),
     db.from("agxp_research_findings").select("agent, question_ids, entity, attribute, relation, claim, value, unit, currency, geographic_scope, pricing_tier, published_at, status, limitations, retrieved_at, source_ids")
-      .eq("project_id", projectId).in("agent", agents).is("dismissed_at", null).overlaps("question_ids", ids).order("created_at").limit(80),
+      .eq("project_id", projectId).in("agent", agents).is("dismissed_at", null).overlaps("question_ids", ids).order("created_at").limit(240),
   ]);
   if (rows.error || found.error) {
     console.error("[research] cannot read the method's research:", (rows.error ?? found.error)?.message);

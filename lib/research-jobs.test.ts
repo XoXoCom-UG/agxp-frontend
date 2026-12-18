@@ -48,12 +48,13 @@ const stored = (domains: ReturnType<typeof planResearch>["domains"], at: string 
   domains.map(d => ({ agent: d.agent, questions: d.tasks.map(t => ({ ...t, answeredAt: at })) as StoredTask[] }));
 
 test("G: naming the target market later asks again only what depends on it", () => {
-  const before = planResearch({ context: ctx(), methods: pick("Competitor Benchmark", "Market / Opportunity Gaps"), searchesLeft: 16, now: NOW });
+  // The largest budget: two domains may take 12 each, and something must be left for the second plan.
+  const before = planResearch({ context: ctx(), methods: pick("Competitor Benchmark", "Market / Opportunity Gaps"), searchesLeft: 40, now: NOW });
   const rows = stored(before.domains, "2026-12-17T10:00:00Z");
   const after = planResearch({
     context: ctx({ targetMarkets: ["Deutschland"], providedInputs: ["idea", "market"] }),
     methods: pick("Competitor Benchmark", "Market / Opportunity Gaps"),
-    existing: existingResearch(rows), searchesLeft: 16 - before.allocated, now: NOW,
+    existing: existingResearch(rows), searchesLeft: 40 - before.allocated, now: NOW,
   });
   const asked = after.domains.flatMap(d => d.tasks.flatMap(t => t.questionIds));
   assert.ok(asked.length > 0);

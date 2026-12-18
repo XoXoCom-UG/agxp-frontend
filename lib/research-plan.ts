@@ -53,12 +53,12 @@ export const RESEARCH_METHODS: string[] = Object.entries(METHOD_RESEARCH)
  * Web searches per project, all domains together. The meeting of 2026-12-11
  * said 10-20 for the pilot, and the pilot's two domains alone took 15 of 16;
  * with every research method on (2026-12-18) a typical startup project plans
- * four domains and wants 21, so 16 left tools and regulation two searches each
- * for up to six questions. 24 covers that (all sixteen research methods at
- * once want 25). One search costs a cent plus the tokens its results add
+ * four domains and, with the questions added that day so every column of a
+ * method has research behind it, wants 28; a technical project 15. 32 covers
+ * both (all sixteen research methods at once want 34). One search costs a cent plus the tokens its results add
  * (lib/cost.ts). RESEARCH_SEARCH_BUDGET overrides it, within 0..40.
  */
-export const DEFAULT_SEARCH_BUDGET = 24;
+export const DEFAULT_SEARCH_BUDGET = 32;
 export const MAX_SEARCH_BUDGET = 40;
 
 export function searchBudget(env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {}): number {
@@ -68,9 +68,13 @@ export function searchBudget(env: Record<string, string | undefined> = typeof pr
     : DEFAULT_SEARCH_BUDGET;
 }
 
-/** One domain asks for at least this many searches when it runs at all, and at most this many. */
+/**
+ * One domain asks for at least this many searches when it runs at all, and at
+ * most this many. 12 (it was 8): with every research method on, the tools
+ * domain alone can carry 7-9 required questions, two searches each.
+ */
 export const MIN_DOMAIN_SEARCHES = 2;
-export const MAX_DOMAIN_SEARCHES = 8;
+export const MAX_DOMAIN_SEARCHES = 12;
 
 /** How long a finding may be reused before it is looked up again. */
 export const FRESHNESS_DAYS: Record<Freshness, number> = { price: 30, market: 180, regulation: 90, company: 90 };
@@ -353,10 +357,21 @@ export function planResearch(input: PlanInput): ResearchPlan {
     d.searches = floor;
     left -= floor;
   }
-  for (const d of ranked) {
-    const more = Math.min(want(d) - d.searches, left);
-    d.searches += more;
-    left -= more;
+  // Then what is left, in proportion to what each domain still wants (largest
+  // remainder), so a tight budget thins every domain a little instead of
+  // filling the first and leaving the last with its floor (2026-12-18: tools
+  // got 3 searches for 12 questions while market got all 12 it wanted).
+  const extra = ranked.map(d => want(d) - d.searches);
+  const total = extra.reduce((a, b) => a + b, 0);
+  if (total > 0 && left > 0) {
+    const share = Math.min(left, total);
+    const exact = extra.map(e => (e * share) / total);
+    const given = exact.map(Math.floor);
+    let rest = share - given.reduce((a, b) => a + b, 0);
+    const byRemainder = exact.map((x, i) => ({ i, r: x - given[i] })).sort((a, b) => b.r - a.r || a.i - b.i);
+    for (const { i } of byRemainder) { if (rest <= 0) break; if (given[i] < extra[i]) { given[i]++; rest--; } }
+    ranked.forEach((d, i) => { d.searches += given[i]; });
+    left -= given.reduce((a, b) => a + b, 0);
   }
   // A domain with no search left drops out; its questions are reported, its methods run without it.
   for (const d of domains.filter(x => x.searches === 0)) {

@@ -4,8 +4,8 @@ import { emptyContext } from "./project-context.ts";
 import { methodEntry, type ConsultingMethod } from "./method-registry.ts";
 import { planResearch } from "./research-plan.ts";
 import {
-  checkResearch, cleanUrl, findingFingerprint, isEntitySite, researchContent, researchForMethod, researchSystemPrompt,
-  sourceTypeOf, type RawResearch,
+  MAX_FINDINGS_PER_METHOD, checkResearch, cleanUrl, findingFingerprint, isEntitySite, researchContent, researchForMethod,
+  researchSystemPrompt, salvageJson, sourceTypeOf, type RawResearch,
 } from "./research-facts.ts";
 
 const ctx = {
@@ -188,4 +188,32 @@ test("a method reads only the findings of its own questions, with status and sou
   assert.match(all, /\[nicht öffentlich\] XREAL Preis: Preis nicht öffentlich/);
   assert.match(all, /\[nicht gefunden\]/);
   assert.equal(researchForMethod([], stored, []), "");
+});
+
+test("a reply cut off mid-JSON keeps every complete finding instead of losing them all", () => {
+  const full = JSON.stringify({ findings: [vuzix, { ...vuzix, entity: "Vuzix 2", claim: "Ein zweiter Fund mit \"Zitat\" und } Klammer." }], notFound: [] });
+  const cut = "Ich habe gesucht.\n```json\n" + full.slice(0, full.lastIndexOf("Klammer") + 3);
+  const salvaged = salvageJson(cut)!;
+  assert.equal(salvaged.findings.length, 1, "the half finding at the cut is dropped, the whole one kept");
+  const r = checkResearch({ ...raw([]), text: cut }, domain);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].entity, "Vuzix");
+  assert.equal(salvageJson("no json here"), null);
+});
+
+test("a method's findings are shared between its questions, so the last question is never starved", () => {
+  const tasks = [
+    { id: "a", questionIds: ["a"], text: "Frage A" },
+    { id: "b", questionIds: ["b"], text: "Frage B" },
+  ];
+  const f = (q: string, i: number) => ({
+    agent: "competitors" as const, questionIds: [q], entity: `${q}${i}`, attribute: null, relation: null, claim: `Fund ${q}${i}.`,
+    value: null, unit: null, currency: null, geographicScope: null, pricingTier: null, publishedAt: null,
+    status: "supported_by_source" as const, limitations: [], retrievedAt: "2026-12-18T00:00:00Z", sources: [],
+  });
+  const many = [...Array.from({ length: MAX_FINDINGS_PER_METHOD + 10 }, (_, i) => f("a", i)), f("b", 0), f("b", 1)];
+  const text = researchForMethod(tasks, many, []);
+  assert.match(text, /### Frage B\n.*Fund b0\./);
+  assert.match(text, /Fund b1\./);
+  assert.equal((text.match(/Fund a\d+\./g) ?? []).length, MAX_FINDINGS_PER_METHOD - 2);
 });
